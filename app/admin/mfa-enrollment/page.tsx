@@ -20,7 +20,7 @@ export default function AdminMfaEnrollment() {
       if (error || !user) throw new Error();
       const response = await fetch("/api/auth/admin-status", {cache:"no-store"});
       const status = await response.json();
-      if (!response.ok || status.authorized !== true || status.userId !== user.id) throw new Error();
+      if (!response.ok || status.mfaEligible !== true || status.userId !== user.id) throw new Error();
       if (verify) {
         if (!factor || factor.userId !== user.id || !/^[0-9]{6}$/.test(code)) throw new Error();
         const result = await client.auth.mfa.challengeAndVerify({factorId:factor.id, code});
@@ -64,5 +64,6 @@ export default function AdminMfaEnrollment() {
       <button disabled={pending || !/^[0-9]{6}$/.test(code)} onClick={()=>void run(true)}>Verify authenticator</button>
     </section>}
     <p role="status">{message}</p>
+    <a href="/admin/mfa-enrollment">Enrollment</a>{" · "}<a href="/admin/mfa-challenge">Verification</a>{" · "}<a href="/admin">Dashboard</a>
   </main>;
 }

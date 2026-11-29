@@ -10,6 +10,8 @@ export async function GET() {
   const payload: Record<string, unknown> = {
     isAdmin: status.authorized,
     authorized: status.authorized,
+    mfaEligible: status.mfaEligible === true,
+    mfaVerified: status.mfaVerified === true,
     email: status.email,
     userId: status.userId,
     role: status.role,
@@ -18,5 +20,5 @@ export async function GET() {
   };
 
 
-  return NextResponse.json(payload, { status: status.userId ? 200 : 401 });
+  return NextResponse.json(payload, { status: status.userId ? 200 : 401, headers: {"Cache-Control":"no-store"} });
 }

@@ -22,7 +22,7 @@ export default function AdminMfaChallenge() {
       if (error || !user) throw new Error();
       const response = await fetch("/api/auth/admin-status",{cache:"no-store"});
       const status = await response.json();
-      if (!response.ok || status.authorized !== true || status.userId !== user.id) throw new Error();
+      if (!response.ok || status.mfaEligible !== true || status.userId !== user.id) throw new Error();
       const listed = await client.auth.mfa.listFactors();
       if (listed.error || !listed.data) throw new Error();
       const eligible = listed.data.totp.filter(f=>f.status==="verified");
@@ -64,5 +64,6 @@ export default function AdminMfaChallenge() {
       <button type="submit" disabled={pending || !selected || !/^[0-9]{6}$/.test(code)}>Verify authenticator</button>
     </form>}
     <p role="status">{message}</p>
+    <a href="/admin/mfa-enrollment">Enrollment</a>{" · "}<a href="/admin/mfa-challenge">Verification</a>{" · "}<a href="/admin">Dashboard</a>
   </main>;
 }

@@ -2,7 +2,8 @@ type DbRow = Record<string, unknown>;
 
 type SupabaseLike = {
   auth: {
-    getUser: () => Promise<{
+    getSession?: () => Promise<{ data: { session: { access_token: string } | null }; error: unknown }>;
+    getUser: (jwt?: string) => Promise<{
       data: { user: { id: string; email?: string | null } | null };
       error?: { message?: string } | null;
     }>;
@@ -12,6 +13,8 @@ type SupabaseLike = {
 
 export type AffAdminStatus = {
   authorized: boolean;
+  mfaEligible?: boolean;
+  mfaVerified?: boolean;
   role: string;
   userId: string;
   email: string;
@@ -98,7 +101,7 @@ function statusFromRow(params: {
   };
 }
 
-export async function getAffAdminStatusFromSupabase(supabase: SupabaseLike): Promise<AffAdminStatus> {
+async function getAffAdminIdentityFromSupabase(supabase: SupabaseLike): Promise<AffAdminStatus> {
   const {
     data: { user },
     error: userError
@@ -193,4 +196,28 @@ export async function getAffAdminStatusFromSupabase(supabase: SupabaseLike): Pro
       emailLookup: "Email fallback disabled."
     }
   };
+}
+
+/** Privileged authorization requires the same validated access token and AAL2. */
+export async function getAffAdminStatusFromSupabase(supabase: SupabaseLike): Promise<AffAdminStatus> {
+  const identity = await getAffAdminIdentityFromSupabase(supabase);
+  if (!identity.authorized) return {...identity, mfaEligible:false, mfaVerified:false};
+  let verified = false;
+  try {
+    const session = await supabase.auth.getSession?.();
+    const token = session?.data.session?.access_token;
+    if (!session?.error && token) {
+      const validated = await supabase.auth.getUser(token);
+      if (!validated.error && validated.data.user?.id === identity.userId) {
+        const payload = token.split(".")[1];
+        const claims = JSON.parse(atob(payload.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(payload.length/4)*4,"=")));
+        verified = claims.sub === identity.userId && claims.aal === "aal2" &&
+          typeof claims.exp === "number" && claims.exp > Date.now()/1000;
+      }
+    }
+  } catch { verified = false; }
+  return {...identity, authorized:verified, mfaEligible:true, mfaVerified:verified,
+    role:verified ? identity.role : "not authorized",
+    adminRow:verified ? identity.adminRow : null,
+    reason:verified ? "Administrator MFA verified." : "Administrator MFA required."};
 }

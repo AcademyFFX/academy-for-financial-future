@@ -35,7 +35,7 @@ export async function middleware(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return response;
+    return new NextResponse("Service unavailable.", { status: 503 });
   }
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -65,11 +65,11 @@ export async function middleware(request: NextRequest) {
   });
 
   const {
-    data: { user }
+    data: { user }, error: userError
   } = await supabase.auth.getUser();
 
   const isLoginRoute = request.nextUrl.pathname === "/login";
-  if (!user) {
+  if (userError || !user) {
     if (isLoginRoute) return response;
 
     const url = request.nextUrl.clone();
@@ -115,7 +115,10 @@ export async function middleware(request: NextRequest) {
       .eq("student_id", user.id)
       .maybeSingle();
 
-    if (!error) {
+    if (error) {
+      return new NextResponse("Service unavailable.", { status: 503 });
+    }
+    {
       if (!hasFullCourseAccess(data)) {
         const url = request.nextUrl.clone();
         url.pathname = "/billing";

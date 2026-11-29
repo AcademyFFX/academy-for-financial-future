@@ -37,7 +37,7 @@ function normalizeEmail(email?: string | null) {
 }
 
 function normalizeRole(role: unknown) {
-  return String(role ?? "").trim().toLowerCase();
+  return typeof role === "string" ? role.trim().toLowerCase() : "";
 }
 
 function safeAdminRow(row: DbRow | null) {
@@ -72,7 +72,7 @@ function statusFromRow(params: {
   const role = normalizeRole(params.row?.role);
   const isActive = params.row?.is_active === true;
   const emailMatches = !params.email || normalizeEmail(String(params.row?.email ?? "")) === params.email;
-  const authorized = Boolean(params.row && isActive && allowedAdminRoles.has(role) && emailMatches);
+  const authorized = Boolean(params.row && params.matchedBy === "user_id" && params.row.user_id === params.userId && isActive && allowedAdminRoles.has(role) && emailMatches);
   const rowDiagnostics = diagnosticsForRow(params.row);
 
   let reason = params.fallbackReason;
@@ -92,8 +92,8 @@ function statusFromRow(params: {
     adminRow: safeAdminRow(params.row),
     ...rowDiagnostics,
     lookupDiagnostics: {
-      userIdLookup: params.matchedBy === "user_id" ? "Row returned from aff_admin_users by authenticated user_id." : "No row returned by authenticated user_id before fallback.",
-      emailLookup: params.matchedBy === "email" ? "Row returned from aff_admin_users by normalized authenticated email." : params.matchedBy === "user_id" ? "Email fallback not needed because user_id matched." : "No email lookup result."
+      userIdLookup: params.matchedBy === "user_id" ? "Row returned from aff_admin_users by authenticated user_id." : "No row returned by authenticated user_id ; email fallback disabled.",
+      emailLookup: params.matchedBy === "email" ? "Row returned from aff_admin_users by normalized authenticated email." : params.matchedBy === "user_id" ? "Email fallback disabled." : "No email lookup result."
     }
   };
 }
@@ -147,7 +147,6 @@ export async function getAffAdminStatusFromSupabase(supabase: SupabaseLike): Pro
     .from("aff_admin_users")
     .select(adminColumns)
     .eq("user_id", userId)
-    .limit(1)
     .maybeSingle();
 
   if (byUserId.error) {
@@ -178,56 +177,20 @@ export async function getAffAdminStatusFromSupabase(supabase: SupabaseLike): Pro
     });
   }
 
-  if (email) {
-    const byEmail = await supabase
-      .from("aff_admin_users")
-      .select(adminColumns)
-      .eq("email", email)
-      .limit(1)
-      .maybeSingle();
-
-    if (byEmail.error) {
-      return {
-        authorized: false,
-        role: "not authorized",
-        userId,
-        email,
-        reason: "Admin lookup by normalized email failed.",
-        error: `${byEmail.error.code ? `${byEmail.error.code}: ` : ""}${byEmail.error.message ?? "Unknown Supabase error."}`,
-        matchedBy: "none",
-        adminRow: null,
-        ...diagnosticsForRow(null),
-        lookupDiagnostics: {
-          userIdLookup: `No row returned from aff_admin_users for user_id ${userId}.`,
-          emailLookup: `Lookup failed for email ${email}.`
-        }
-      };
-    }
-
-    if (byEmail.data) {
-      return statusFromRow({
-        row: byEmail.data,
-        matchedBy: "email",
-        userId,
-        email,
-        fallbackReason: "Matched admin row by normalized authenticated email."
-      });
-    }
-  }
 
   return {
     authorized: false,
     role: "not authorized",
     userId,
     email,
-    reason: "No matching row found in public.aff_admin_users by user_id or email.",
+    reason: "No matching row found in public.aff_admin_users by authenticated user_id.",
     error: "",
     matchedBy: "none",
     adminRow: null,
     ...diagnosticsForRow(null),
     lookupDiagnostics: {
       userIdLookup: `No row returned from aff_admin_users for user_id ${userId}.`,
-      emailLookup: email ? `No row returned from aff_admin_users for email ${email}.` : "Not attempted because authenticated email was blank."
+      emailLookup: "Email fallback disabled."
     }
   };
 }

@@ -200,8 +200,17 @@ async function getAffAdminIdentityFromSupabase(supabase: SupabaseLike): Promise<
 
 /** Privileged authorization requires the same validated access token and AAL2. */
 export async function getAffAdminStatusFromSupabase(supabase: SupabaseLike): Promise<AffAdminStatus> {
-  const identity = await getAffAdminIdentityFromSupabase(supabase);
-  if (!identity.authorized) return {...identity, mfaEligible:false, mfaVerified:false};
+  let identity: AffAdminStatus;
+  try {
+    identity = await getAffAdminIdentityFromSupabase(supabase);
+  } catch {
+    return {authorized:false, mfaEligible:false, mfaVerified:false, role:"not authorized", userId:"", email:"",
+      reason:"Authorization unavailable.", error:"", matchedBy:"none", adminRow:null,
+      ...diagnosticsForRow(null), lookupDiagnostics:{userIdLookup:"",emailLookup:""}};
+  }
+  if (!identity.authorized) return {...identity, role:"not authorized", adminRow:null,
+    ...diagnosticsForRow(null), matchedBy:"none", reason:"Administrator access denied.", error:"",
+    lookupDiagnostics:{userIdLookup:"",emailLookup:""}, mfaEligible:false, mfaVerified:false};
   let verified = false;
   try {
     const session = await supabase.auth.getSession?.();
@@ -219,5 +228,6 @@ export async function getAffAdminStatusFromSupabase(supabase: SupabaseLike): Pro
   return {...identity, authorized:verified, mfaEligible:true, mfaVerified:verified,
     role:verified ? identity.role : "not authorized",
     adminRow:verified ? identity.adminRow : null,
+    ...(verified ? {} : {...diagnosticsForRow(null), matchedBy:"none" as const, lookupDiagnostics:{userIdLookup:"",emailLookup:""}}),
     reason:verified ? "Administrator MFA verified." : "Administrator MFA required."};
 }

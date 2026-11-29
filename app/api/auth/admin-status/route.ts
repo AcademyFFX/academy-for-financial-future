@@ -5,7 +5,6 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const status = await getAffAdminStatus();
-  const production = process.env.NODE_ENV === "production";
   const reason = status.authorized ? "Admin dashboard ready." : "Administrator authorization required.";
 
   const payload: Record<string, unknown> = {
@@ -15,18 +14,9 @@ export async function GET() {
     userId: status.userId,
     role: status.role,
     reason,
-    error: status.authorized ? "" : status.error
+    error: status.authorized ? "" : "Administrator authorization required."
   };
 
-  if (!production) {
-    payload.matchedBy = status.matchedBy;
-    payload.adminRow = status.adminRow;
-    payload.matchedEmail = status.matchedEmail;
-    payload.matchedUserId = status.matchedUserId;
-    payload.matchedRole = status.matchedRole;
-    payload.matchedIsActive = status.matchedIsActive;
-    payload.lookupDiagnostics = status.lookupDiagnostics;
-  }
 
   return NextResponse.json(payload, { status: status.userId ? 200 : 401 });
 }

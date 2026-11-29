@@ -30,7 +30,10 @@ export default function AdminMfaChallenge() {
         setOwner(user.id);
         setFactors(eligible.map((f,i)=>({id:f.id,label:"Authenticator "+(i+1)})));
         setSelected(eligible[0]?.id ?? "");
-        if (!eligible.length) setMessage("No verified authenticator. Enrollment or authorized recovery is required.");
+        if (!eligible.length) {
+          if (listed.data.all.length === 0) { window.location.replace("/admin/mfa-enrollment"); return; }
+          setMessage("No verified TOTP authenticator. Authorized recovery is required.");
+        }
         return;
       }
       if (owner !== user.id || !eligible.some(f=>f.id===selected) || !/^[0-9]{6}$/.test(code)) throw new Error();
@@ -41,7 +44,10 @@ export default function AdminMfaChallenge() {
       if (assurance.error || assurance.data?.currentLevel !== "aal2" || confirmed.error || confirmed.data.user?.id !== owner) throw new Error();
       setFactors([]);
       setSelected("");
-      setMessage("Authenticator verified. Server authorization is still required for administrative access.");
+      const server = await fetch("/api/auth/admin-status", {cache:"no-store"});
+      const verified = await server.json();
+      if (!server.ok || verified.authorized !== true || verified.mfaVerified !== true || verified.userId !== owner) throw new Error();
+      window.location.replace("/admin");
     } catch {
       setMessage("Unable to verify this request. Check your session and authenticator, then retry.");
     } finally {

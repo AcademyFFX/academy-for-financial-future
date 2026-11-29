@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
-import { getAffAdminStatus } from "@/lib/admin-server";
+import { getAffAdminStatusFromSupabase } from "@/lib/admin-status";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 
 type DbRow = Record<string, unknown>;
-const photoColumnCandidates = ["profile_photo_url", "photo_url", "avatar_url", "profile_image_url", "image_url"];
+const directoryColumns = "id, student_id, full_name, email, enrollment_date, certification_level, status, auth_user_id, membership_plan, profile_photo_url";
+
+function privateJson(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store", "Vary": "Cookie" } });
+}
 
 function value(row: DbRow, key: string, fallback = "") {
   const current = row[key];
@@ -28,29 +32,25 @@ export async function GET() {
   } = await serverSupabase.auth.getUser();
 
   if (userError || !user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return privateJson({ error: "Authentication required." }, 401);
   }
 
-  const adminStatus = await getAffAdminStatus();
-  if (!adminStatus.authorized || adminStatus.userId !== user.id) {
-    return NextResponse.json({
-      error: "AFF administrator access required."
-    }, { status: 403 });
+  const adminStatus = await getAffAdminStatusFromSupabase(serverSupabase);
+  if (adminStatus.authorized !== true || adminStatus.mfaVerified !== true || adminStatus.userId !== user.id) {
+    return privateJson({ error: "AFF administrator access required." }, 403);
   }
 
   const adminSupabase = createSupabaseAdminClient();
   const { data: students, error: studentsError } = await adminSupabase
     .from("students")
-    .select("*")
+    .select(directoryColumns)
     .ilike("status", "Active")
     .order("full_name", { ascending: true });
 
   if (studentsError) {
-    return NextResponse.json({ error: "Request could not be completed." }, { status: 500 });
+    return privateJson({ error: "Request could not be completed." }, 500);
   }
 
-  const studentColumns = Array.from(new Set(((students ?? []) as DbRow[]).flatMap((student) => Object.keys(student))));
-  const detectedPhotoColumn = photoColumnCandidates.find((column) => studentColumns.includes(column)) ?? null;
 
   const authIds = ((students ?? []) as DbRow[])
     .map((student) => value(student, "auth_user_id"))
@@ -64,14 +64,14 @@ export async function GET() {
     : { data: [], error: null };
 
   if (membershipsError) {
-    return NextResponse.json({ error: "Request could not be completed." }, { status: 500 });
+    return privateJson({ error: "Request could not be completed." }, 500);
   }
 
   const membershipByAuthId = new Map(((memberships ?? []) as DbRow[]).map((membership) => [value(membership, "student_id"), membership]));
   const directory = ((students ?? []) as DbRow[]).map((student) => {
     const authUserId = value(student, "auth_user_id");
     const membership = membershipByAuthId.get(authUserId) ?? {};
-    const profilePhotoUrl = detectedPhotoColumn ? nullableValue(student, [detectedPhotoColumn]) : null;
+    const profilePhotoUrl = nullableValue(student, ["profile_photo_url"]);
 
     return {
       id: value(student, "id"),
@@ -89,12 +89,5 @@ export async function GET() {
     };
   });
 
-  return NextResponse.json({
-    students: directory,
-    schema: {
-      studentsColumnsInspected: studentColumns,
-      detectedPhotoColumn,
-      photoColumnCandidates
-    }
-  });
+  return privateJson({ students: directory });
 }

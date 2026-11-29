@@ -27,7 +27,13 @@ export default function AdminMfaEnrollment() {
         if (result.error) throw new Error();
         setFactor(null);
         setCode("");
-        setMessage("Authenticator verified. Enrollment complete.");
+        const assurance = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+        const confirmed = await client.auth.getUser();
+        if (assurance.error || assurance.data?.currentLevel !== "aal2" || confirmed.error || confirmed.data.user?.id !== user.id) throw new Error();
+        const server = await fetch("/api/auth/admin-status", {cache:"no-store"});
+        const verified = await server.json();
+        if (!server.ok || verified.authorized !== true || verified.mfaVerified !== true || verified.userId !== user.id) throw new Error();
+        window.location.replace("/admin");
       } else {
         const listed = await client.auth.mfa.listFactors();
         if (listed.error || !listed.data) throw new Error();
@@ -48,6 +54,7 @@ export default function AdminMfaEnrollment() {
     } catch {
       setMessage("Unable to complete this step. Check your session or verification code and retry.");
     } finally {
+      setCode("");
       busy.current = false;
       setPending(false);
     }

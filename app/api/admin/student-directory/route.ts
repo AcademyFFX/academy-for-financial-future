@@ -24,19 +24,17 @@ function nullableValue(row: DbRow, keys: string[]) {
 export async function GET() {
   const serverSupabase = createSupabaseServerClient();
   const {
-    data: { user }
+    data: { user }, error: userError
   } = await serverSupabase.auth.getUser();
 
-  if (!user) {
+  if (userError || !user) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
   const adminStatus = await getAffAdminStatus();
-  if (!adminStatus.authorized) {
+  if (!adminStatus.authorized || adminStatus.userId !== user.id) {
     return NextResponse.json({
-      error: "AFF administrator access required.",
-      reason: adminStatus.reason,
-      code: adminStatus.error
+      error: "AFF administrator access required."
     }, { status: 403 });
   }
 
@@ -48,7 +46,7 @@ export async function GET() {
     .order("full_name", { ascending: true });
 
   if (studentsError) {
-    return NextResponse.json({ error: studentsError.message, code: studentsError.code }, { status: 500 });
+    return NextResponse.json({ error: "Request could not be completed." }, { status: 500 });
   }
 
   const studentColumns = Array.from(new Set(((students ?? []) as DbRow[]).flatMap((student) => Object.keys(student))));
@@ -66,7 +64,7 @@ export async function GET() {
     : { data: [], error: null };
 
   if (membershipsError) {
-    return NextResponse.json({ error: membershipsError.message, code: membershipsError.code }, { status: 500 });
+    return NextResponse.json({ error: "Request could not be completed." }, { status: 500 });
   }
 
   const membershipByAuthId = new Map(((memberships ?? []) as DbRow[]).map((membership) => [value(membership, "student_id"), membership]));

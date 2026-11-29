@@ -81,6 +81,15 @@ export async function middleware(request: NextRequest) {
   const adminStatus = await getAffAdminStatusFromSupabase(supabase);
   const isAdmin = adminStatus.authorized;
 
+  const mfaPage = request.nextUrl.pathname === "/admin/mfa-enrollment" || request.nextUrl.pathname === "/admin/mfa-challenge";
+  if (mfaPage && adminStatus.mfaEligible === true && adminStatus.userId === user.id) return response;
+  if (adminStatus.mfaEligible === true && !isAdmin && adminStatus.userId === user.id) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/admin/mfa-challenge";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   if (isLoginRoute && isAdmin) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin";

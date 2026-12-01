@@ -150,97 +150,35 @@ export default function StudentProfilePage() {
 
   async function uploadPhoto() {
     if (!photoFile || !profile) return;
-
     try {
       setMessage("Uploading profile photo...");
-      const supabase = createClient();
-      const {
-        data: { user },
-        error: userError
-      } = await supabase.auth.getUser();
-      if (userError) throw new Error(`Unable to verify authenticated student before photo upload: ${userError.message}`);
-      if (!user) {
-        router.replace("/login");
+      if (!["image/png", "image/jpeg", "image/webp"].includes(photoFile.type) || photoFile.size <= 0 || photoFile.size > 10 * 1024 * 1024) {
+        setMessage("Choose a PNG, JPEG or WebP image up to 10 MiB.");
         return;
       }
-
-      const authenticatedUserId = user.id;
-      const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-      const path = `${authenticatedUserId}/${Date.now()}-${safeName}`;
+      const supabase = createClient();
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError || !user) { router.replace("/login"); return; }
+      const extension = photoFile.type === "image/png" ? "png" : photoFile.type === "image/webp" ? "webp" : "jpg";
+      const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
       const { error: uploadError } = await supabase.storage.from("student-profile-photos").upload(path, photoFile, {
-        cacheControl: "3600",
-        upsert: true
+        cacheControl: "3600", upsert: false, contentType: photoFile.type
       });
-      if (uploadError) throw uploadError;
-
-      const { data } = supabase.storage.from("student-profile-photos").getPublicUrl(path);
-      const publicUrl = data.publicUrl;
-      if (!publicUrl) throw new Error("Profile photo uploaded, but Supabase did not return a public URL.");
-
-      console.info("AFF profile photo upload diagnostics", {
-        authenticatedUserId,
-        storagePath: path,
-        publicUrl
+      if (uploadError) throw new Error("Photograph upload failed.");
+      const response = await fetch("/api/student/profile", {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photo_path: path })
       });
-
-      const updateResult = await supabase
-        .from("students")
-        .update({
-          profile_photo_url: publicUrl
-        })
-        .eq("auth_user_id", authenticatedUserId)
-        .select("id, student_id, auth_user_id, profile_photo_url")
-        .single();
-
-      console.info("AFF profile photo students update result", {
-        authenticatedUserId,
-        storagePath: path,
-        publicUrl,
-        updateData: updateResult.data,
-        updateError: updateResult.error
-      });
-
-      if (updateResult.error) {
-        throw new Error(`Profile photo URL update failed for public.students.auth_user_id = ${authenticatedUserId}: ${updateResult.error.message}`);
-      }
-
-      const savedRow = (updateResult.data ?? {}) as DbRow;
-      const savedProfilePhotoUrl = value(savedRow, ["profile_photo_url"]);
-      if (!savedProfilePhotoUrl) {
-        throw new Error("Profile photo URL was saved, but the saved students row returned an empty profile_photo_url.");
-      }
-
-      const verifyResult = await supabase
-        .from("students")
-        .select("id, student_id, auth_user_id, profile_photo_url")
-        .eq("auth_user_id", authenticatedUserId)
-        .single();
-
-      console.info("AFF profile photo students verification result", {
-        authenticatedUserId,
-        storagePath: path,
-        publicUrl,
-        verificationData: verifyResult.data,
-        verificationError: verifyResult.error
-      });
-
-      if (verifyResult.error) {
-        throw new Error(`Unable to read back saved profile photo URL: ${verifyResult.error.message}`);
-      }
-
-      const verifiedUrl = value((verifyResult.data ?? {}) as DbRow, ["profile_photo_url"]);
-      if (!verifiedUrl) {
-        throw new Error("Saved profile photo URL could not be read back from students.profile_photo_url.");
-      }
-      if (verifiedUrl !== publicUrl) {
-        throw new Error("Saved profile photo URL does not match the generated Supabase Storage public URL.");
-      }
-
-      setProfile({ ...profile, authUserId: authenticatedUserId, profilePhotoUrl: verifiedUrl });
+      if (!response.ok) throw new Error("Photograph could not be associated with your profile. Please contact support if this continues.");
+      const result = await response.json();
+      const verifiedUrl = result?.profile?.profile_photo_url;
+      if (typeof verifiedUrl !== "string" || !verifiedUrl) throw new Error("Profile update could not be confirmed.");
+      setProfile({ ...profile, authUserId: user.id, profilePhotoUrl: verifiedUrl });
       setPhotoFile(null);
       setMessage("Profile photo updated successfully.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to upload profile photo.");
+    } catch {
+      setMessage("Unable to update profile photo. Please try again or contact support.");
     }
   }
 

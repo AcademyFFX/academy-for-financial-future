@@ -27,6 +27,8 @@ import { Section, SectionInner } from "@/components/section";
 import { marketplaceProducts, type MarketplaceProduct } from "@/lib/marketplace";
 import { createClient } from "@/lib/supabase";
 
+type AcademicCourse = { id: number; course_code: string | null; course_name: string; short_description: string | null; academic_division: string | null };
+
 type Purchase = {
   id: string;
   product_id: string;
@@ -89,6 +91,8 @@ function normalizeProduct(row: DbProduct): MarketplaceProduct {
 
 export default function MarketplacePage() {
   const router = useRouter();
+  const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
+  const [academicStatus, setAcademicStatus] = useState("Loading academic catalog...");
   const [user, setUser] = useState<User | null>(null);
   const [products, setProducts] = useState<MarketplaceProduct[]>(marketplaceProducts);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
@@ -127,10 +131,18 @@ export default function MarketplacePage() {
 
         setUser(currentUser);
 
-        const [productsResult, purchasesResult] = await Promise.all([
+        const [productsResult, purchasesResult, academicResult] = await Promise.all([
           supabase.from("marketplace_products").select("*").eq("active", true).order("featured", { ascending: false }).order("created_at", { ascending: false }),
-          supabase.from("marketplace_purchases").select("*").eq("student_id", currentUser.id).order("created_at", { ascending: false }).limit(50)
+          supabase.from("marketplace_purchases").select("*").eq("student_id", currentUser.id).order("created_at", { ascending: false }).limit(50),
+          supabase.from("courses").select("id, course_code, course_name, short_description, academic_division").eq("publication_status", "Published").order("course_name")
         ]);
+
+        if (academicResult.error) {
+          setAcademicStatus("Academic catalog is temporarily unavailable.");
+        } else {
+          setAcademicCourses((academicResult.data ?? []) as AcademicCourse[]);
+          setAcademicStatus(academicResult.data?.length ? "" : "No published academic courses are available.");
+        }
 
         if (!productsResult.error && productsResult.data?.length) {
           setProducts((productsResult.data as DbProduct[]).map(normalizeProduct));
@@ -186,6 +198,21 @@ export default function MarketplacePage() {
         <SectionInner className="grid gap-8">
           <p className="text-sm text-ink/72">{message}</p>
 
+          <section className="terminal-panel p-6">
+            <h2 className="text-2xl font-semibold text-white">AFF University Academic Catalog</h2>
+            <p className="mt-2 text-sm text-ink/72">Discover published academic courses. Enrollment and membership requirements apply.</p>
+            {academicStatus && <p role="status" className="mt-4 text-ink/72">{academicStatus}</p>}
+            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {academicCourses.map((course) => (
+                <article key={course.id} className="border border-gold-500/24 p-5">
+                  <p className="text-xs text-gold-300">{course.academic_division || "AFF University"} · {course.course_code || "Course"}</p>
+                  <h3 className="mt-2 text-xl font-semibold text-white">{course.course_name}</h3>
+                  <p className="mt-3 text-sm text-ink/72">{course.short_description}</p>
+                  <a href="/courses" className="mt-4 inline-block text-gold-300">View in Course Center</a>
+                </article>
+              ))}
+            </div>
+          </section>
           <section className="grid gap-5 lg:grid-cols-[360px_1fr]">
             <aside className="terminal-panel h-fit p-6">
               <div className="flex items-center gap-3">

@@ -1048,7 +1048,7 @@ export default function StudentLessonViewerPage() {
   const canTrackPlayback = videoSource.provider === "mp4" || videoSource.provider === "uploaded_video";
   const canSeekChapters = canTrackPlayback;
   const pdfUrl = safeUrl(value(state.lesson, ["pdf_notes_url"]));
-  const resources = state.assets.filter((asset) => resourceType(asset) !== "Quiz" && safeUrl(resourceUrl(asset)));
+  const resources = state.assets.filter((asset) => resourceType(asset) !== "Quiz" && safeUrl(resourceUrl(asset)) && (state.isAdmin || resourceGroupFor(asset) !== "Instructor Resources"));
   const resourceGroups: ResourceGroup[] = ["Lesson Materials", "Workbook", "Instructor Resources", "Homework Files", "Supplemental Learning"]
     .map((label) => ({ label, assets: resources.filter((asset) => resourceGroupFor(asset) === label) }))
     .filter((group) => group.assets.length > 0);
@@ -1201,7 +1201,7 @@ export default function StudentLessonViewerPage() {
             <ContentSection title="Key Concepts" body={keyConcepts} />
             <ContentSection title="Key Takeaways" body={takeaways} />
             <ContentSection title="Vocabulary" body={vocabulary} />
-            <ContentSection title="Instructor Notes" body={instructorNotes} />
+            {state.isAdmin ? <ContentSection title="Instructor Notes" body={instructorNotes} /> : null}
             <ContentSection title="Practical Exercise" body={exercise} />
             {(hasVideo || transcript) ? (
               <section className="terminal-panel p-6">

@@ -96,6 +96,7 @@ export default function MarketplacePage() {
   const [user, setUser] = useState<User | null>(null);
   const [products, setProducts] = useState<MarketplaceProduct[]>(marketplaceProducts);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [purchaseHistoryAvailable, setPurchaseHistoryAvailable] = useState(false);
   const [activeCategory, setActiveCategory] = useState("All");
   const [couponCode, setCouponCode] = useState("");
   const [affiliateCode, setAffiliateCode] = useState("");
@@ -148,7 +149,12 @@ export default function MarketplacePage() {
           setProducts((productsResult.data as DbProduct[]).map(normalizeProduct));
         }
 
-        if (purchasesResult.error) throw purchasesResult.error;
+        if (purchasesResult.error) {
+          setPurchaseHistoryAvailable(false);
+          setMessage("Academic catalog is available independently of commercial purchase services. Purchase history is temporarily unavailable.");
+          return;
+        }
+        setPurchaseHistoryAvailable(true);
 
         setPurchases((purchasesResult.data ?? []) as Purchase[]);
         setMessage("Marketplace ready. Browse academy products, bundles, downloads, and mentorship programs.");
@@ -163,6 +169,7 @@ export default function MarketplacePage() {
   }, [router]);
 
   async function startCheckout(productId: string) {
+    if (!purchaseHistoryAvailable) return;
     setProcessingProduct(productId);
     setMessage("Preparing secure marketplace checkout...");
 
@@ -221,8 +228,8 @@ export default function MarketplacePage() {
               </div>
               <div className="mt-5 grid gap-4">
                 <AccountLine label="Student" value={user?.email ?? "Student"} />
-                <AccountLine label="Purchase History" value={`${purchases.length} item${purchases.length === 1 ? "" : "s"}`} />
-                <AccountLine label="Total Purchases" value={formatCurrency(purchaseTotal * 100)} />
+                <AccountLine label="Purchase History" value={purchaseHistoryAvailable ? `${purchases.length} item${purchases.length === 1 ? "" : "s"}` : "Unavailable"} />
+                <AccountLine label="Total Purchases" value={purchaseHistoryAvailable ? formatCurrency(purchaseTotal * 100) : "Unavailable"} />
               </div>
 
               <div className="mt-6 grid gap-3">
@@ -290,7 +297,7 @@ export default function MarketplacePage() {
                   <button
                     className="mt-6 inline-flex items-center justify-center gap-2 bg-gold-500 px-4 py-3 text-sm font-bold text-navy-950 disabled:opacity-60"
                     type="button"
-                    disabled={processingProduct === product.id}
+                    disabled={!purchaseHistoryAvailable || processingProduct === product.id}
                     onClick={() => startCheckout(product.id)}
                   >
                     <Sparkles size={16} /> {processingProduct === product.id ? "Preparing..." : "Purchase"}
@@ -309,6 +316,8 @@ export default function MarketplacePage() {
             </div>
             {loading ? (
               <p className="p-5 text-ink/68">Loading purchase history...</p>
+            ) : !purchaseHistoryAvailable ? (
+              <p className="p-5 text-ink/68">Purchase history is temporarily unavailable. Academic course access is unaffected.</p>
             ) : purchases.length === 0 ? (
               <p className="p-5 text-ink/68">No marketplace purchases recorded yet.</p>
             ) : (

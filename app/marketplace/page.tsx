@@ -208,7 +208,7 @@ export default function MarketplacePage() {
                   <p className="text-xs text-gold-300">{course.academic_division || "AFF University"} · {course.course_code || "Course"}</p>
                   <h3 className="mt-2 text-xl font-semibold text-white">{course.course_name}</h3>
                   <p className="mt-3 text-sm text-ink/72">{course.short_description}</p>
-                  <a href="/courses" className="mt-4 inline-block text-gold-300">View in Course Center</a>
+                  <a href={`/courses/managed/${encodeURIComponent(course.course_code || course.course_name)}`} className="mt-4 inline-block text-gold-300">View in Course Center</a>
                 </article>
               ))}
             </div>

@@ -1368,7 +1368,7 @@ function ContentSection({ title, body }: { title: string; body: string }) {
     <section className="terminal-panel p-6">
       <p className="text-xs uppercase tracking-[.2em] text-gold-300">{title}</p>
       <div className="mt-4 grid gap-4 text-sm leading-7 text-ink/76">
-        {/<(?:!doctype\\s+html|html|body|article|section|div|header|h[1-6]|p|table|ul|ol|blockquote)\\b/i.test(body) ? <AcademicManuscript body={body} /> : splitRichText(body).map((block, index) => (
+        {/<(?:!doctype\s+html|html|body|article|section|div|header|h[1-6]|p|table|ul|ol|blockquote)\b/i.test(body) ? <AcademicManuscript body={body} /> : splitRichText(body).map((block, index) => (
           <TextBlock key={`${title}-${index}`} text={block} />
         ))}
       </div>

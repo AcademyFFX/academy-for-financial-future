@@ -29,7 +29,8 @@ import {
   Trash2,
   XCircle
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { ProgressBar } from "@/components/progress";
 import { Section, SectionInner } from "@/components/section";
 import { getClientAdminStatus } from "@/lib/admin-client";
@@ -1047,7 +1048,7 @@ export default function StudentLessonViewerPage() {
   const canTrackPlayback = videoSource.provider === "mp4" || videoSource.provider === "uploaded_video";
   const canSeekChapters = canTrackPlayback;
   const pdfUrl = safeUrl(value(state.lesson, ["pdf_notes_url"]));
-  const resources = state.assets.filter((asset) => resourceType(asset) !== "Quiz" && safeUrl(resourceUrl(asset)));
+  const resources = state.assets.filter((asset) => resourceType(asset) !== "Quiz" && safeUrl(resourceUrl(asset)) && (state.isAdmin || resourceGroupFor(asset) !== "Instructor Resources"));
   const resourceGroups: ResourceGroup[] = ["Lesson Materials", "Workbook", "Instructor Resources", "Homework Files", "Supplemental Learning"]
     .map((label) => ({ label, assets: resources.filter((asset) => resourceGroupFor(asset) === label) }))
     .filter((group) => group.assets.length > 0);
@@ -1200,7 +1201,7 @@ export default function StudentLessonViewerPage() {
             <ContentSection title="Key Concepts" body={keyConcepts} />
             <ContentSection title="Key Takeaways" body={takeaways} />
             <ContentSection title="Vocabulary" body={vocabulary} />
-            <ContentSection title="Instructor Notes" body={instructorNotes} />
+            {state.isAdmin ? <ContentSection title="Instructor Notes" body={instructorNotes} /> : null}
             <ContentSection title="Practical Exercise" body={exercise} />
             {(hasVideo || transcript) ? (
               <section className="terminal-panel p-6">
@@ -1330,13 +1331,44 @@ function ChecklistItem({ label, checked }: { label: string; checked: boolean }) 
   );
 }
 
+// Render only approved semantic elements; never insert source HTML into the live DOM.
+const academicTags = new Set(["article", "section", "header", "footer", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "p", "strong", "b", "em", "i", "u", "blockquote", "ul", "ol", "li", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "br", "hr", "pre", "code", "sup", "sub", "dl", "dt", "dd"]);
+const omittedAcademicTags = new Set(["script", "style", "iframe", "object", "embed", "template", "svg", "math", "form", "input", "button", "textarea", "select", "link", "meta", "base", "img", "video", "audio"]);
+function academicNode(node: Node, key: string): ReactNode {
+  if (node.nodeType === 3) return node.textContent;
+  if (node.nodeType !== 1) return null;
+  const tag = (node as Element).localName.toLowerCase();
+  if (omittedAcademicTags.has(tag)) return null;
+  const children = Array.from(node.childNodes).map((child, index) => academicNode(child, key + "-" + index));
+  if (!academicTags.has(tag)) return <span key={key}>{children}</span>;
+  const classes: Record<string, string> = {
+    h1: "mt-6 mb-3 font-serif text-2xl font-semibold text-white",
+    h2: "mt-6 mb-3 border-b border-gold-500/35 pb-2 text-xl font-semibold text-gold-300",
+    h3: "mt-5 mb-2 text-lg font-semibold text-white",
+    h4: "mt-4 mb-2 font-semibold text-gold-300",
+    p: "my-3 leading-7", ul: "my-3 list-disc space-y-2 pl-6", ol: "my-3 list-decimal space-y-2 pl-6",
+    blockquote: "my-4 border-l-2 border-gold-500/55 pl-4 text-gold-100",
+    table: "my-4 w-full border-collapse text-sm", th: "border border-gold-500/30 p-3 text-left text-gold-300",
+    td: "border border-gold-500/20 p-3 align-top", pre: "overflow-auto whitespace-pre-wrap", hr: "my-5 border-gold-500/25"
+  };
+  return createElement(tag, { key, className: classes[tag] }, ...(tag === "br" || tag === "hr" ? [] : children));
+}
+function AcademicManuscript({ body }: { body: string }) {
+  const [parsed, setParsed] = useState<{ source: string; nodes: ReactNode } | null>(null);
+  useEffect(() => {
+    const document = new DOMParser().parseFromString(body, "text/html");
+    setParsed({ source: body, nodes: Array.from(document.body.childNodes).map((node, index) => academicNode(node, String(index))) });
+  }, [body]);
+  return <div className="min-w-0 overflow-x-auto break-words">{parsed?.source === body ? parsed.nodes : "Preparing academic manuscript..."}</div>;
+}
+
 function ContentSection({ title, body }: { title: string; body: string }) {
   if (!body) return null;
   return (
     <section className="terminal-panel p-6">
       <p className="text-xs uppercase tracking-[.2em] text-gold-300">{title}</p>
       <div className="mt-4 grid gap-4 text-sm leading-7 text-ink/76">
-        {splitRichText(body).map((block, index) => (
+        {/<(?:!doctype\s+html|html|body|article|section|div|header|h[1-6]|p|table|ul|ol|blockquote)\b/i.test(body) ? <AcademicManuscript body={body} /> : splitRichText(body).map((block, index) => (
           <TextBlock key={`${title}-${index}`} text={block} />
         ))}
       </div>

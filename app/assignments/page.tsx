@@ -250,6 +250,15 @@ export default function AssignmentsPage() {
     }
   }, [courses, lessons]);
 
+  async function openAssignmentFile(path: string) {
+    const { data, error } = await createClient().storage.from("assignment-submissions").createSignedUrl(path, 300);
+    if (error || !data?.signedUrl) {
+      setMessage("Unable to open this assignment file. Please try again.");
+      return;
+    }
+    window.location.assign(data.signedUrl);
+  }
+
   function updateField(name: keyof typeof initialForm, value: string) {
     setForm((current) => {
       if (name === "course_slug") {
@@ -306,8 +315,7 @@ export default function AssignmentsPage() {
 
         if (uploadError) throw uploadError;
 
-        const { data: publicUrl } = supabase.storage.from("assignment-submissions").getPublicUrl(filePath);
-        fileUrl = publicUrl.publicUrl;
+        fileUrl = null;
       }
 
       const payload = {
@@ -450,10 +458,10 @@ export default function AssignmentsPage() {
                         <p className="mt-2 text-sm text-ink/70">{submission.course_module}</p>
                         <p className="mt-2 inline-flex border border-gold-500/25 px-3 py-1 text-xs uppercase tracking-[.18em] text-gold-300">{submission.status}</p>
                       </div>
-                      {submission.file_url ? (
-                        <a className="inline-flex items-center gap-2 text-sm text-gold-300" href={submission.file_url} target="_blank" rel="noreferrer">
+                      {submission.file_path ? (
+                        <button type="button" className="inline-flex items-center gap-2 text-sm text-gold-300" onClick={() => openAssignmentFile(submission.file_path!)}>
                           File <ExternalLink size={15} />
-                        </a>
+                        </button>
                       ) : null}
                     </div>
                     {submission.student_notes ? <p className="mt-4 leading-7 text-ink/76">{submission.student_notes}</p> : null}

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
 import { createClient } from "@/lib/supabase";
+import { hasAcademicEntitlement, type AcademicEntitlement } from "@/lib/academic-entitlement";
 
 type AssignmentSubmission = {
   id: string;
@@ -178,10 +179,11 @@ export default function AssignmentsPage() {
           return;
         }
 
-        const [enrollmentsResult, coursesResult, lessonsResult] = await Promise.all([
+        const [enrollmentsResult, coursesResult, lessonsResult, grantsResult] = await Promise.all([
           supabase.from("enrollments").select("course_id,enrollment_status").eq("student_id", internalStudentId),
           supabase.from("courses").select("*"),
-          supabase.from("lessons").select("*").order("lesson_order", { ascending: true })
+          supabase.from("lessons").select("*").order("lesson_order", { ascending: true }),
+          supabase.from("academic_entitlements").select("student_id,course_id,revoked_at,expires_at").eq("student_id", user.id)
         ]);
         if (enrollmentsResult.error) throw enrollmentsResult.error;
         if (coursesResult.error) throw coursesResult.error;
@@ -190,11 +192,15 @@ export default function AssignmentsPage() {
         const enrolledCourseIds = new Set(((enrollmentsResult.data ?? []) as EnrollmentRow[])
           .filter((enrollment) => enrollment.course_id !== null && enrollment.course_id !== undefined && isActiveEnrollment(enrollment))
           .map((enrollment) => String(enrollment.course_id)));
+        // Preview-only entitlement integration: fail closed until the schema is deployed.
+        if (grantsResult.error) throw grantsResult.error;
+        const grants = (grantsResult.data ?? []) as AcademicEntitlement[];
+        const authorizedCourseIds = new Set(grants.filter((grant) => hasAcademicEntitlement(grant, user.id, grant.course_id)).map((grant) => String(grant.course_id)));
         const loadedCourses = ((coursesResult.data ?? []) as DbCourseRow[])
-          .filter((course) => enrolledCourseIds.has(String(course.id)) && isPublished(course as Record<string, unknown>))
+          .filter((course) => enrolledCourseIds.has(String(course.id)) && authorizedCourseIds.has(String(course.id)) && isPublished(course as Record<string, unknown>))
           .sort((left, right) => courseTitle(left).localeCompare(courseTitle(right)));
         const loadedLessons = ((lessonsResult.data ?? []) as DbLessonRow[])
-          .filter((lesson) => enrolledCourseIds.has(String(lesson.course_id)) && isPublished(lesson as Record<string, unknown>))
+          .filter((lesson) => loadedCourses.some((course) => String(course.id) === String(lesson.course_id)) && isPublished(lesson as Record<string, unknown>))
           .sort((left, right) => lessonOrder(left) - lessonOrder(right) || Number(left.id) - Number(right.id));
         setCourses(loadedCourses);
         setLessons(loadedLessons);

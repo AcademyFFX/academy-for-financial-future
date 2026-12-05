@@ -3,6 +3,7 @@ import type { ResponseCookie } from "next/dist/compiled/@edge-runtime/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { getAffAdminStatusFromSupabase } from "./lib/admin-status";
 import { hasFullCourseAccess } from "./lib/membership-state";
+import { hasVerifiedPaidAcademicAccess } from "./lib/paid-academic-access";
 import { hasAcademicEntitlement, type AcademicEntitlement } from "./lib/academic-entitlement";
 
 const protectedRoutes = ["/login", "/student-dashboard", "/dashboard", "/profile", "/student-profile", "/my-courses", "/student-courses", "/aff-os", "/mobile-super-app", "/alumni-network", "/publishing-house", "/economic-intelligence", "/investment-bank", "/governance-school", "/think-tank", "/university", "/courses", "/journal", "/assignments", "/exams", "/certificates", "/live-trading-room", "/trading-simulator", "/trading-floor", "/social-network", "/tv-studio", "/executive-command-center", "/accreditation", "/career-center", "/research-institute", "/events", "/global-network", "/campus-expansion", "/endowment-fund", "/foundation", "/civic-leadership", "/digital-civilization", "/human-flourishing", "/marketplace", "/billing", "/messages", "/ai-coach", "/voice-coach", "/chart-analyst", "/admin", "/student-directory"];
@@ -117,7 +118,8 @@ export async function middleware(request: NextRequest) {
       .maybeSingle();
 
     {
-      const paidAccess = !error && hasFullCourseAccess(data);
+      const assignmentRoute = request.nextUrl.pathname === "/assignments";
+      const paidAccess = !error && (assignmentRoute ? hasVerifiedPaidAcademicAccess(data) : hasFullCourseAccess(data));
       let academicAccess = false;
       if (!paidAccess && request.nextUrl.pathname === "/assignments" && !error && data && !["Suspended", "Cancelled"].includes(data.account_status ?? "") && !["Suspended", "Cancelled"].includes(data.membership_status ?? "")) {
         const grants = await supabase.from("academic_entitlements").select("student_id,course_id,revoked_at,expires_at").eq("student_id", user.id);

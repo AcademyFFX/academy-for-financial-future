@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
 import { createClient } from "@/lib/supabase";
+import { hasAcademicEntitlement, type AcademicEntitlement } from "@/lib/academic-entitlement";
+import { hasVerifiedPaidAcademicAccess } from "@/lib/paid-academic-access";
 
 type AssignmentSubmission = {
   id: string;
@@ -178,10 +180,12 @@ export default function AssignmentsPage() {
           return;
         }
 
-        const [enrollmentsResult, coursesResult, lessonsResult] = await Promise.all([
+        const [enrollmentsResult, coursesResult, lessonsResult, grantsResult, membershipResult] = await Promise.all([
           supabase.from("enrollments").select("course_id,enrollment_status").eq("student_id", internalStudentId),
           supabase.from("courses").select("*"),
-          supabase.from("lessons").select("*").order("lesson_order", { ascending: true })
+          supabase.from("lessons").select("*").order("lesson_order", { ascending: true }),
+          supabase.from("academic_entitlements").select("student_id,course_id,revoked_at,expires_at").eq("student_id", user.id),
+          supabase.from("student_memberships").select("active_membership_plan,membership_plan,payment_status,membership_status,account_status,current_period_end").eq("student_id", user.id).maybeSingle()
         ]);
         if (enrollmentsResult.error) throw enrollmentsResult.error;
         if (coursesResult.error) throw coursesResult.error;
@@ -190,11 +194,17 @@ export default function AssignmentsPage() {
         const enrolledCourseIds = new Set(((enrollmentsResult.data ?? []) as EnrollmentRow[])
           .filter((enrollment) => enrollment.course_id !== null && enrollment.course_id !== undefined && isActiveEnrollment(enrollment))
           .map((enrollment) => String(enrollment.course_id)));
+        // Preview-only entitlement integration: fail closed until the schema is deployed.
+        if (membershipResult.error) throw membershipResult.error;
+        const paidAccess = hasVerifiedPaidAcademicAccess(membershipResult.data);
+        if (grantsResult.error && !paidAccess) throw grantsResult.error;
+        const grants = (grantsResult.data ?? []) as AcademicEntitlement[];
+        const authorizedCourseIds = new Set(grants.filter((grant) => hasAcademicEntitlement(grant, user.id, grant.course_id)).map((grant) => String(grant.course_id)));
         const loadedCourses = ((coursesResult.data ?? []) as DbCourseRow[])
-          .filter((course) => enrolledCourseIds.has(String(course.id)) && isPublished(course as Record<string, unknown>))
+          .filter((course) => enrolledCourseIds.has(String(course.id)) && (paidAccess || authorizedCourseIds.has(String(course.id))) && isPublished(course as Record<string, unknown>))
           .sort((left, right) => courseTitle(left).localeCompare(courseTitle(right)));
         const loadedLessons = ((lessonsResult.data ?? []) as DbLessonRow[])
-          .filter((lesson) => enrolledCourseIds.has(String(lesson.course_id)) && isPublished(lesson as Record<string, unknown>))
+          .filter((lesson) => loadedCourses.some((course) => String(course.id) === String(lesson.course_id)) && isPublished(lesson as Record<string, unknown>))
           .sort((left, right) => lessonOrder(left) - lessonOrder(right) || Number(left.id) - Number(right.id));
         setCourses(loadedCourses);
         setLessons(loadedLessons);
@@ -239,6 +249,15 @@ export default function AssignmentsPage() {
       }));
     }
   }, [courses, lessons]);
+
+  async function openAssignmentFile(path: string) {
+    const { data, error } = await createClient().storage.from("assignment-submissions").createSignedUrl(path, 300);
+    if (error || !data?.signedUrl) {
+      setMessage("Unable to open this assignment file. Please try again.");
+      return;
+    }
+    window.location.assign(data.signedUrl);
+  }
 
   function updateField(name: keyof typeof initialForm, value: string) {
     setForm((current) => {
@@ -296,8 +315,7 @@ export default function AssignmentsPage() {
 
         if (uploadError) throw uploadError;
 
-        const { data: publicUrl } = supabase.storage.from("assignment-submissions").getPublicUrl(filePath);
-        fileUrl = publicUrl.publicUrl;
+        fileUrl = null;
       }
 
       const payload = {
@@ -440,10 +458,10 @@ export default function AssignmentsPage() {
                         <p className="mt-2 text-sm text-ink/70">{submission.course_module}</p>
                         <p className="mt-2 inline-flex border border-gold-500/25 px-3 py-1 text-xs uppercase tracking-[.18em] text-gold-300">{submission.status}</p>
                       </div>
-                      {submission.file_url ? (
-                        <a className="inline-flex items-center gap-2 text-sm text-gold-300" href={submission.file_url} target="_blank" rel="noreferrer">
+                      {submission.file_path ? (
+                        <button type="button" className="inline-flex items-center gap-2 text-sm text-gold-300" onClick={() => openAssignmentFile(submission.file_path!)}>
                           File <ExternalLink size={15} />
-                        </a>
+                        </button>
                       ) : null}
                     </div>
                     {submission.student_notes ? <p className="mt-4 leading-7 text-ink/76">{submission.student_notes}</p> : null}

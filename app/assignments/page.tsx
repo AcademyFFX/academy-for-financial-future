@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
 import { createClient } from "@/lib/supabase";
 import { hasAcademicEntitlement, type AcademicEntitlement } from "@/lib/academic-entitlement";
+import { hasVerifiedPaidAcademicAccess } from "@/lib/paid-academic-access";
 
 type AssignmentSubmission = {
   id: string;
@@ -179,11 +180,12 @@ export default function AssignmentsPage() {
           return;
         }
 
-        const [enrollmentsResult, coursesResult, lessonsResult, grantsResult] = await Promise.all([
+        const [enrollmentsResult, coursesResult, lessonsResult, grantsResult, membershipResult] = await Promise.all([
           supabase.from("enrollments").select("course_id,enrollment_status").eq("student_id", internalStudentId),
           supabase.from("courses").select("*"),
           supabase.from("lessons").select("*").order("lesson_order", { ascending: true }),
-          supabase.from("academic_entitlements").select("student_id,course_id,revoked_at,expires_at").eq("student_id", user.id)
+          supabase.from("academic_entitlements").select("student_id,course_id,revoked_at,expires_at").eq("student_id", user.id),
+          supabase.from("student_memberships").select("active_membership_plan,membership_plan,payment_status,membership_status,account_status,current_period_end").eq("student_id", user.id).maybeSingle()
         ]);
         if (enrollmentsResult.error) throw enrollmentsResult.error;
         if (coursesResult.error) throw coursesResult.error;
@@ -193,11 +195,13 @@ export default function AssignmentsPage() {
           .filter((enrollment) => enrollment.course_id !== null && enrollment.course_id !== undefined && isActiveEnrollment(enrollment))
           .map((enrollment) => String(enrollment.course_id)));
         // Preview-only entitlement integration: fail closed until the schema is deployed.
-        if (grantsResult.error) throw grantsResult.error;
+        if (membershipResult.error) throw membershipResult.error;
+        const paidAccess = hasVerifiedPaidAcademicAccess(membershipResult.data);
+        if (grantsResult.error && !paidAccess) throw grantsResult.error;
         const grants = (grantsResult.data ?? []) as AcademicEntitlement[];
         const authorizedCourseIds = new Set(grants.filter((grant) => hasAcademicEntitlement(grant, user.id, grant.course_id)).map((grant) => String(grant.course_id)));
         const loadedCourses = ((coursesResult.data ?? []) as DbCourseRow[])
-          .filter((course) => enrolledCourseIds.has(String(course.id)) && authorizedCourseIds.has(String(course.id)) && isPublished(course as Record<string, unknown>))
+          .filter((course) => enrolledCourseIds.has(String(course.id)) && (paidAccess || authorizedCourseIds.has(String(course.id))) && isPublished(course as Record<string, unknown>))
           .sort((left, right) => courseTitle(left).localeCompare(courseTitle(right)));
         const loadedLessons = ((lessonsResult.data ?? []) as DbLessonRow[])
           .filter((lesson) => loadedCourses.some((course) => String(course.id) === String(lesson.course_id)) && isPublished(lesson as Record<string, unknown>))

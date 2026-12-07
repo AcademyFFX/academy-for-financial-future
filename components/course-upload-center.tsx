@@ -274,7 +274,7 @@ export function CourseUploadCenter() {
       setAuthorized(true);
       const [courseResult, lessonResult, assetResult, enrollmentResult, certificateResult, studentResult] = await Promise.all([
         supabase.from("courses").select("*").order("created_at", { ascending: false }),
-        supabase.from("lessons").select("*").order("lesson_order", { ascending: true }),
+        supabase.rpc("get_aff_admin_lessons"),
         supabase.from("course_assets").select("*").order("created_at", { ascending: false }),
         supabase.from("enrollments").select("*").order("created_at", { ascending: false }),
         supabase.from("certificates").select("*").order("created_at", { ascending: false }),

@@ -5,6 +5,7 @@ import { ExternalLink, FileUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
+import { assignmentBucket, assignmentObjectPath, assignmentPathFromLegacyUrl, isOwnedAssignmentPath } from "@/lib/assignment-file-path";
 import { createClient } from "@/lib/supabase";
 
 type AssignmentSubmission = {
@@ -181,7 +182,7 @@ export default function AssignmentsPage() {
         const [enrollmentsResult, coursesResult, lessonsResult] = await Promise.all([
           supabase.from("enrollments").select("course_id,enrollment_status").eq("student_id", internalStudentId),
           supabase.from("courses").select("*"),
-          supabase.from("lessons").select("*").order("lesson_order", { ascending: true })
+          supabase.from("lessons").select("id,course_id,lesson_title,title,slug,description,lesson_order,publication_status").order("lesson_order", { ascending: true })
         ]);
         if (enrollmentsResult.error) throw enrollmentsResult.error;
         if (coursesResult.error) throw coursesResult.error;
@@ -206,7 +207,17 @@ export default function AssignmentsPage() {
           .order("submission_date", { ascending: false });
 
         if (error) throw error;
-        setSubmissions(((data ?? []) as AssignmentRow[]).map(normalizeSubmission));
+        const normalized = ((data ?? []) as AssignmentRow[]).map(normalizeSubmission);
+        const secured = await Promise.all(normalized.map(async (submission) => {
+          const path = submission.file_path || assignmentPathFromLegacyUrl(submission.file_url);
+          if (!path || !isOwnedAssignmentPath(path, user.id)) return { ...submission, file_url: null };
+          const { data: signed, error: signedError } = await supabase.storage
+            .from(assignmentBucket)
+            .createSignedUrl(path, 15 * 60);
+          if (signedError) return { ...submission, file_url: null };
+          return { ...submission, file_path: path, file_url: signed.signedUrl };
+        }));
+        setSubmissions(secured);
       } catch (error) {
         setMessage(getErrorMessage(error, "Unable to load assignment submissions."));
       } finally {
@@ -287,17 +298,17 @@ export default function AssignmentsPage() {
       }
 
       if (selectedFile) {
-        const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-        filePath = `${studentId}/${Date.now()}-${safeName}`;
-        const { error: uploadError } = await supabase.storage.from("assignment-submissions").upload(filePath, selectedFile, {
+        filePath = assignmentObjectPath(studentId, selectedFile.name);
+        const { error: uploadError } = await supabase.storage.from(assignmentBucket).upload(filePath, selectedFile, {
           cacheControl: "3600",
           upsert: false
         });
 
         if (uploadError) throw uploadError;
 
-        const { data: publicUrl } = supabase.storage.from("assignment-submissions").getPublicUrl(filePath);
-        fileUrl = publicUrl.publicUrl;
+        const { data: signed, error: signedError } = await supabase.storage.from(assignmentBucket).createSignedUrl(filePath, 15 * 60);
+        if (signedError) throw signedError;
+        fileUrl = signed.signedUrl;
       }
 
       const payload = {
@@ -308,7 +319,7 @@ export default function AssignmentsPage() {
         lesson_title: lessonTitle(selectedLesson),
         course_module: form.course_module.trim() || null,
         student_notes: form.student_notes.trim() || null,
-        file_url: fileUrl,
+        file_url: null,
         file_path: filePath,
         status: "Submitted",
         submission_date: form.submission_date
@@ -322,7 +333,7 @@ export default function AssignmentsPage() {
 
       if (error) throw error;
 
-      setSubmissions((current) => [normalizeSubmission(data as AssignmentRow), ...current]);
+      setSubmissions((current) => [{ ...normalizeSubmission(data as AssignmentRow), file_url: fileUrl }, ...current]);
       setForm(initialForm);
       setSelectedFile(null);
       setMessage("Assignment submission saved.");

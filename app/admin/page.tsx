@@ -14,6 +14,7 @@ import { AdminSocialModeration } from "@/components/admin-social-moderation";
 import { AdminTVStudio } from "@/components/admin-tv-studio";
 import { AdminZoomSessionManager } from "@/components/admin-zoom-session-manager";
 import { getClientAdminStatus } from "@/lib/admin-client";
+import { assignmentBucket, assignmentPathFromLegacyUrl } from "@/lib/assignment-file-path";
 import { buildActiveMembershipState, buildPendingPaymentState, membershipStateToDbPayload, normalizeMembershipPlan, normalizeMembershipState } from "@/lib/membership-state";
 import { createClient } from "@/lib/supabase";
 
@@ -57,6 +58,7 @@ type Assignment = {
   courseModule: string;
   lessonTitle: string;
   fileUrl: string;
+  filePath: string;
   submissionDate: string;
   status: string;
   grade: number | null;
@@ -380,6 +382,7 @@ export default function AdminPage() {
       courseModule: value(row, ["course_module", "module", "course"], "Module"),
       lessonTitle: value(row, ["lesson_title"], "Lesson"),
       fileUrl: value(row, ["file_url", "url", "submission_url"]),
+      filePath: value(row, ["file_path"]),
       submissionDate: normalizeDate(value(row, ["submission_date", "submitted_at", "created_at", "date"])),
       status: value(row, ["status"], "Submitted"),
       grade: row.grade === null || row.grade === undefined ? null : Number(row.grade),
@@ -503,9 +506,14 @@ export default function AdminPage() {
         return normalizeStudent(studentRow, membershipRow);
       });
       const normalizedApplications = ((applicationsResult.data ?? []) as DbRow[]).map(normalizeApplication);
-      const normalizedAssignments = ((assignmentsResult.data ?? []) as DbRow[])
-        .map(normalizeAssignment)
-        .sort((a, b) => new Date(b.submissionDate).getTime() - new Date(a.submissionDate).getTime());
+      const normalizedAssignments = await Promise.all(((assignmentsResult.data ?? []) as DbRow[]).map(async (row) => {
+        const assignment = normalizeAssignment(row);
+        const path = assignment.filePath || assignmentPathFromLegacyUrl(assignment.fileUrl);
+        if (!path) return { ...assignment, fileUrl: "" };
+        const { data: signed, error: signedError } = await supabase.storage.from(assignmentBucket).createSignedUrl(path, 15 * 60);
+        return { ...assignment, filePath: path, fileUrl: signedError ? "" : signed.signedUrl };
+      }));
+      normalizedAssignments.sort((a, b) => new Date(b.submissionDate).getTime() - new Date(a.submissionDate).getTime());
       const normalizedExams = ((examsResult.data ?? []) as DbRow[])
         .map(normalizeExam)
         .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime());
@@ -540,6 +548,9 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
+  // Normalizers are pure local helpers; rerunning the authorization load on
+  // every render would be less stable than keeping the router dependency.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   useEffect(() => {
@@ -636,7 +647,11 @@ export default function AdminPage() {
       if (error) throw error;
       if (!data) throw new Error("Assignment review update returned no saved row.");
 
-      const savedAssignment = normalizeAssignment(data as DbRow);
+      const savedAssignment = {
+        ...normalizeAssignment(data as DbRow),
+        fileUrl: assignment.fileUrl,
+        filePath: assignment.filePath
+      };
       setAssignments((current) => current.map((assignment) => (assignment.id === assignmentId ? savedAssignment : assignment)));
       setAssignmentReviews((current) => ({
         ...current,

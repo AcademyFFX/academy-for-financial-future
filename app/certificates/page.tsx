@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Award, CheckCircle2, Download, LockKeyhole, QrCode, RefreshCcw } from "lucide-react";
+import { CheckCircle2, Download, LockKeyhole, QrCode, RefreshCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
@@ -58,7 +58,6 @@ export default function CertificatesPage() {
   const [affStudentId, setAffStudentId] = useState("Student ID pending");
   const [courseName, setCourseName] = useState(certificationCourseName);
   const [loading, setLoading] = useState(true);
-  const [issuing, setIssuing] = useState(false);
   const [message, setMessage] = useState("Certification unlocks after required lessons, quiz, and approved assignments are complete.");
 
   const eligibilityPercent = useMemo(() => {
@@ -185,7 +184,7 @@ export default function CertificatesPage() {
           .eq("status", "Valid")
           .order("issue_date", { ascending: false }),
         supabase.from("enrollments").select("*").eq("student_id", internalStudentId).eq("course_id", courseId),
-        supabase.from("lessons").select("*").eq("course_id", courseId).order("lesson_order", { ascending: true }),
+        supabase.from("lessons").select("id,course_id,lesson_title,title,lesson_order,publication_status,required_completion").eq("course_id", courseId).order("lesson_order", { ascending: true }),
         supabase
           .from("lesson_progress")
           .select("*")
@@ -226,51 +225,21 @@ export default function CertificatesPage() {
       setEligibility(nextEligibility);
 
       const hasCourseCertificate = digitalCertificates.length > 0 || legacyCertificates.some((certificate) => certificate.course_name.trim().toLowerCase() === String(course.course_name).trim().toLowerCase());
-      if (nextEligibility.eligible && !hasCourseCertificate) {
-        await issueCertificate(nextEligibility.passingAttemptId, true);
-      } else {
-        setMessage(nextEligibility.eligible ? "Certification unlocked. Certificate is ready." : "Complete all certification requirements to unlock your certificate.");
-      }
+      setMessage(hasCourseCertificate
+        ? "Your issued certificate is available below."
+        : nextEligibility.eligible
+          ? "All requirements are verified. Certificate issuance is awaiting Academy administrator approval."
+          : "Complete all certification requirements to become eligible for administrator approval.");
     } catch (error) {
       setMessage(getErrorMessage(error, "Unable to load certification status."));
     } finally {
       setLoading(false);
     }
-  // Automatic issuance delegates every integrity check to the guarded database function.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   useEffect(() => {
     loadCertification();
   }, [loadCertification]);
-
-  async function issueCertificate(attemptId = eligibility?.passingAttemptId ?? "", automatic = false) {
-    setIssuing(true);
-    setMessage(automatic ? "Certification complete. Issuing certificate..." : "Checking eligibility and issuing certificate...");
-
-    try {
-      const supabase = createClient();
-      if (!eligibility?.eligible || !attemptId) {
-        setMessage("Certification is locked until all lessons, quiz, and assignments are complete.");
-        return;
-      }
-
-      const { data, error } = await supabase
-        .rpc("issue_aff_certificate", { p_attempt_id: Number(attemptId) })
-        .single();
-
-      if (error) throw error;
-      if (!data) throw new Error("Certificate issuance did not return a verified certificate.");
-
-      const certificate = { ...normalizeCertificate(data as DbRow, "digital"), score: eligibility.score };
-      setCertificates((current) => current.some((item) => item.id === certificate.id) ? current : [certificate, ...current]);
-      setMessage("Certificate issued successfully.");
-    } catch (error) {
-      setMessage(getErrorMessage(error, "Unable to issue certificate."));
-    } finally {
-      setIssuing(false);
-    }
-  }
 
   async function downloadCertificate(certificate: Certificate) {
     const verificationUrl = buildAffCertificateVerificationUrl(certificate.certificate_number);
@@ -304,15 +273,10 @@ export default function CertificatesPage() {
                 <p className="mt-2 text-xs uppercase tracking-[.18em] text-gold-300">{studentName} · {affStudentId}</p>
                 <p className="mt-3 text-sm text-ink/70">{message}</p>
               </div>
-              <button
-                className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-5 py-3 font-semibold text-gold-300 disabled:opacity-50"
-                type="button"
-                onClick={() => issueCertificate()}
-                disabled={issuing || !eligibility?.eligible}
-              >
-                {eligibility?.eligible ? <Award size={18} /> : <LockKeyhole size={18} />}
-                {issuing ? "Issuing..." : eligibility?.eligible ? "Issue Certificate" : "Locked"}
-              </button>
+              <div className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-5 py-3 font-semibold text-gold-300">
+                <LockKeyhole size={18} />
+                {eligibility?.eligible ? "Awaiting Administrator Approval" : "Locked"}
+              </div>
             </div>
 
             <div className="mt-6">
@@ -336,7 +300,7 @@ export default function CertificatesPage() {
             <div className="terminal-panel p-8 text-center shadow-gold">
               <LockKeyhole className="mx-auto text-gold-300" size={48} />
               <h2 className="mt-5 font-serif text-3xl font-semibold text-white">No certificates issued yet.</h2>
-              <p className="mx-auto mt-4 max-w-2xl leading-8 text-ink/74">Your certificate will unlock automatically when every requirement is verified.</p>
+              <p className="mx-auto mt-4 max-w-2xl leading-8 text-ink/74">Verified requirements make the credential eligible for explicit Academy administrator approval.</p>
             </div>
           ) : (
             <div className="grid gap-5 lg:grid-cols-2">

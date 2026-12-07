@@ -558,9 +558,12 @@ export default function StudentLessonViewerPage() {
       }
 
       const isAdmin = await getClientAdminStatus();
+      const lessonQuery = isAdmin
+        ? supabase.rpc("get_aff_admin_lessons")
+        : supabase.from("lessons").select("id,course_id,lesson_title,title,slug,description,lesson_order,created_at,module_id,video_url,pdf_notes_url,lesson_summary,full_content,video_type,transcript,estimated_duration,publication_status,free_preview,required_completion,updated_at,video_provider,video_title,video_duration_seconds,video_thumbnail_url,transcript_text,learning_objectives,chapter_markers,canonical_quiz_group_id").order("lesson_order");
       const [courseResult, lessonResult, assetResult, progressResult, homeworkResult, assignmentResult] = await Promise.all([
         supabase.from("courses").select("*"),
-        supabase.from("lessons").select("*").order("lesson_order"),
+        lessonQuery,
         supabase.from("course_assets").select("*").eq("asset_status", "Published").order("display_order", { ascending: true }),
         supabase.from("lesson_progress").select("*").eq("student_id", user.id),
         isAdmin ? Promise.resolve({ data: [], error: null }) : supabase.from("homework_submissions").select("*").eq("student_id", user.id).order("created_at", { ascending: false }),
@@ -618,7 +621,9 @@ export default function StudentLessonViewerPage() {
         }
       }
 
-      const assets = ((assetResult.data ?? []) as DbRow[]).filter((asset) => assetMatchesLessonOrSharedResource(asset, course, lesson));
+      const assets = ((assetResult.data ?? []) as DbRow[])
+        .filter((asset) => assetMatchesLessonOrSharedResource(asset, course, lesson))
+        .filter((asset) => isAdmin || resourceGroupFor(asset) !== "Instructor Resources");
 
       const assignmentAssets = assets.filter((asset) => resourceGroupFor(asset) === "Homework Files");
       const assignmentRows = assignmentResult.error
@@ -1048,7 +1053,7 @@ export default function StudentLessonViewerPage() {
   const canSeekChapters = canTrackPlayback;
   const pdfUrl = safeUrl(value(state.lesson, ["pdf_notes_url"]));
   const resources = state.assets.filter((asset) => resourceType(asset) !== "Quiz" && safeUrl(resourceUrl(asset)));
-  const resourceGroups: ResourceGroup[] = ["Lesson Materials", "Workbook", "Instructor Resources", "Homework Files", "Supplemental Learning"]
+  const resourceGroups: ResourceGroup[] = ["Lesson Materials", "Workbook", ...(state.isAdmin ? ["Instructor Resources"] : []), "Homework Files", "Supplemental Learning"]
     .map((label) => ({ label, assets: resources.filter((asset) => resourceGroupFor(asset) === label) }))
     .filter((group) => group.assets.length > 0);
   const overview = value(state.lesson, ["lesson_summary", "overview", "description"]);
@@ -1058,7 +1063,7 @@ export default function StudentLessonViewerPage() {
   const keyConcepts = value(state.lesson, ["key_concepts", "concepts"]);
   const takeaways = value(state.lesson, ["key_takeaways", "takeaways"]);
   const vocabulary = value(state.lesson, ["vocabulary"]);
-  const instructorNotes = value(state.lesson, ["instructor_notes"]);
+  const instructorNotes = state.isAdmin ? value(state.lesson, ["instructor_notes"]) : "";
   const exercise = value(state.lesson, ["practical_exercise", "exercise"]);
   const transcript = value(state.lesson, ["transcript_text", "transcript"]);
   const chapterMarkers = parseChapterMarkers(state.lesson.chapter_markers);
@@ -1200,7 +1205,7 @@ export default function StudentLessonViewerPage() {
             <ContentSection title="Key Concepts" body={keyConcepts} />
             <ContentSection title="Key Takeaways" body={takeaways} />
             <ContentSection title="Vocabulary" body={vocabulary} />
-            <ContentSection title="Instructor Notes" body={instructorNotes} />
+            {state.isAdmin ? <ContentSection title="Instructor Notes" body={instructorNotes} /> : null}
             <ContentSection title="Practical Exercise" body={exercise} />
             {(hasVideo || transcript) ? (
               <section className="terminal-panel p-6">

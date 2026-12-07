@@ -141,7 +141,8 @@ assert.match(certificationsPage, /exam\.examCode === "AFF-FX-FOUNDATIONS-CERT"/,
 assert.match(certificationsPage, /rpc\("issue_aff_certificate", \{ p_attempt_id: Number\(attemptId\) \}\)/, "the certification center must delegate certificate issuance to the guarded database function");
 assert.doesNotMatch(certificationsPage, /from\("digital_certificates"\)\s*\.insert/, "the certification center must not directly insert digital certificates");
 assert.match(certificatesPage, /resolveForexFoundationsCourse/, "certificate readiness must resolve the production Forex Foundations course mapping");
-assert.match(certificatesPage, /rpc\("issue_aff_certificate", \{ p_attempt_id: Number\(attemptId\) \}\)/, "the certificate readiness page must delegate issuance to the guarded database function");
+assert.doesNotMatch(certificatesPage, /rpc\("issue_aff_certificate"/, "the student certificate readiness page must not issue certificates automatically or on demand");
+assert.match(certificatesPage, /Awaiting Administrator Approval/, "eligible student certificates must wait for explicit administrator approval");
 assert.doesNotMatch(certificatesPage, /from\("certificates"\)\s*\.insert/, "the Forex Foundations certificate page must not issue an unguarded legacy certificate");
 assert.match(lmsCourseCenter, /Forex Foundations certification requires the separate guarded certification examination/, "lesson quiz completion must not bypass the Forex Foundations certification examination");
 assert.match(courseUploadCenter, /Forex Foundations certificates are issued only after the guarded certification examination and requirement checks/, "admin course tooling must not bypass guarded Forex Foundations issuance");
@@ -455,7 +456,7 @@ assert.match(studentLessonViewer, /Instructor Feedback:/, "student-facing homewo
 assert.doesNotMatch(assignmentsPage, /courseCatalog/, "assignment center must not use the stale static course catalog for course or lesson dropdowns");
 assert.match(assignmentsPage, /supabase\.from\("enrollments"\)\.select\("course_id,enrollment_status"\)\.eq\("student_id", internalStudentId\)/, "assignment center must query only real enrollment columns for student scoping");
 assert.doesNotMatch(assignmentsPage, /select\("course_id,enrollment_status,status"\)/, "assignment center must not query nonexistent enrollments.status");
-assert.match(assignmentsPage, /supabase\.from\("lessons"\)\.select\("\*"\)\.order\("lesson_order"/, "assignment center must load current lessons from Supabase");
+assert.match(assignmentsPage, /supabase\.from\("lessons"\)\.select\("id,course_id,lesson_title,title,slug,description,lesson_order,publication_status"\)\.order\("lesson_order"/, "assignment center must load current student-safe lessons from Supabase");
 assert.match(assignmentsPage, /selectedLessons = useMemo\(\(\) => lessons[\s\S]*\.filter\(\(lesson\) => String\(lesson\.course_id\) === form\.course_slug\)[\s\S]*\.sort\(\(left, right\) => lessonOrder\(left\) - lessonOrder\(right\)/, "assignment center lesson dropdown must filter by real course_id and canonical lesson order");
 assert.match(assignmentsPage, /<option key=\{lesson\.id\} value=\{lesson\.id\}>Lesson \{index \+ 1\}: \{lessonTitle\(lesson\)\}<\/option>/, "assignment center lesson options must use the real database lesson id as the option value");
 assert.match(studentLessonViewer, /Playback tracking is available for direct Academy video files\./, "iframe providers must not claim precise playback tracking without provider APIs");

@@ -225,7 +225,7 @@ export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
       setHasPaidAccess(hasFullCourseAccess(membership));
       const [courseResult, lessonResult, assetResult, enrollmentResult, progressResult, certificateResult] = await Promise.all([
         supabase.from("courses").select("*").order("created_at"),
-        supabase.from("lessons").select("*").order("lesson_order"),
+        supabase.from("lessons").select("id,course_id,lesson_title,title,slug,description,lesson_order,publication_status,required_completion,module_id").order("lesson_order"),
         supabase.from("course_assets").select("*").eq("asset_status", "Published").order("created_at"),
         internalStudentId ? supabase.from("enrollments").select("*").eq("student_id", internalStudentId) : Promise.resolve({ data: [], error: null }),
         supabase.from("lesson_progress").select("*").eq("student_id", user.id),

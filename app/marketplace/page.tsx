@@ -27,6 +27,8 @@ import { Section, SectionInner } from "@/components/section";
 import { marketplaceProducts, type MarketplaceProduct } from "@/lib/marketplace";
 import { createClient } from "@/lib/supabase";
 
+type AcademicCourse = { id: number; course_code: string | null; course_name: string; short_description: string | null; academic_division: string | null };
+
 type Purchase = {
   id: string;
   product_id: string;
@@ -89,9 +91,12 @@ function normalizeProduct(row: DbProduct): MarketplaceProduct {
 
 export default function MarketplacePage() {
   const router = useRouter();
+  const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
+  const [academicStatus, setAcademicStatus] = useState("Loading academic catalog...");
   const [user, setUser] = useState<User | null>(null);
   const [products, setProducts] = useState<MarketplaceProduct[]>(marketplaceProducts);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [purchaseHistoryAvailable, setPurchaseHistoryAvailable] = useState(false);
   const [activeCategory, setActiveCategory] = useState("All");
   const [couponCode, setCouponCode] = useState("");
   const [affiliateCode, setAffiliateCode] = useState("");
@@ -127,16 +132,29 @@ export default function MarketplacePage() {
 
         setUser(currentUser);
 
-        const [productsResult, purchasesResult] = await Promise.all([
+        const [productsResult, purchasesResult, academicResult] = await Promise.all([
           supabase.from("marketplace_products").select("*").eq("active", true).order("featured", { ascending: false }).order("created_at", { ascending: false }),
-          supabase.from("marketplace_purchases").select("*").eq("student_id", currentUser.id).order("created_at", { ascending: false }).limit(50)
+          supabase.from("marketplace_purchases").select("*").eq("student_id", currentUser.id).order("created_at", { ascending: false }).limit(50),
+          supabase.from("courses").select("id, course_code, course_name, short_description, academic_division").eq("publication_status", "Published").order("course_name")
         ]);
+
+        if (academicResult.error) {
+          setAcademicStatus("Academic catalog is temporarily unavailable.");
+        } else {
+          setAcademicCourses((academicResult.data ?? []) as AcademicCourse[]);
+          setAcademicStatus(academicResult.data?.length ? "" : "No published academic courses are available.");
+        }
 
         if (!productsResult.error && productsResult.data?.length) {
           setProducts((productsResult.data as DbProduct[]).map(normalizeProduct));
         }
 
-        if (purchasesResult.error) throw purchasesResult.error;
+        if (purchasesResult.error) {
+          setPurchaseHistoryAvailable(false);
+          setMessage("Academic catalog is available independently of commercial purchase services. Purchase history is temporarily unavailable.");
+          return;
+        }
+        setPurchaseHistoryAvailable(true);
 
         setPurchases((purchasesResult.data ?? []) as Purchase[]);
         setMessage("Marketplace ready. Browse academy products, bundles, downloads, and mentorship programs.");
@@ -151,6 +169,7 @@ export default function MarketplacePage() {
   }, [router]);
 
   async function startCheckout(productId: string) {
+    if (!purchaseHistoryAvailable) return;
     setProcessingProduct(productId);
     setMessage("Preparing secure marketplace checkout...");
 
@@ -186,6 +205,21 @@ export default function MarketplacePage() {
         <SectionInner className="grid gap-8">
           <p className="text-sm text-ink/72">{message}</p>
 
+          <section className="terminal-panel p-6">
+            <h2 className="text-2xl font-semibold text-white">AFF University Academic Catalog</h2>
+            <p className="mt-2 text-sm text-ink/72">Discover published academic courses. Enrollment and membership requirements apply.</p>
+            {academicStatus && <p role="status" className="mt-4 text-ink/72">{academicStatus}</p>}
+            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {academicCourses.map((course) => (
+                <article key={course.id} className="border border-gold-500/24 p-5">
+                  <p className="text-xs text-gold-300">{course.academic_division || "AFF University"} · {course.course_code || "Course"}</p>
+                  <h3 className="mt-2 text-xl font-semibold text-white">{course.course_name}</h3>
+                  <p className="mt-3 text-sm text-ink/72">{course.short_description}</p>
+                  <a href={`/courses/managed/${encodeURIComponent(course.course_code || course.course_name)}`} className="mt-4 inline-block text-gold-300">View in Course Center</a>
+                </article>
+              ))}
+            </div>
+          </section>
           <section className="grid gap-5 lg:grid-cols-[360px_1fr]">
             <aside className="terminal-panel h-fit p-6">
               <div className="flex items-center gap-3">
@@ -194,8 +228,8 @@ export default function MarketplacePage() {
               </div>
               <div className="mt-5 grid gap-4">
                 <AccountLine label="Student" value={user?.email ?? "Student"} />
-                <AccountLine label="Purchase History" value={`${purchases.length} item${purchases.length === 1 ? "" : "s"}`} />
-                <AccountLine label="Total Purchases" value={formatCurrency(purchaseTotal * 100)} />
+                <AccountLine label="Purchase History" value={purchaseHistoryAvailable ? `${purchases.length} item${purchases.length === 1 ? "" : "s"}` : "Unavailable"} />
+                <AccountLine label="Total Purchases" value={purchaseHistoryAvailable ? formatCurrency(purchaseTotal * 100) : "Unavailable"} />
               </div>
 
               <div className="mt-6 grid gap-3">
@@ -263,7 +297,7 @@ export default function MarketplacePage() {
                   <button
                     className="mt-6 inline-flex items-center justify-center gap-2 bg-gold-500 px-4 py-3 text-sm font-bold text-navy-950 disabled:opacity-60"
                     type="button"
-                    disabled={processingProduct === product.id}
+                    disabled={!purchaseHistoryAvailable || processingProduct === product.id}
                     onClick={() => startCheckout(product.id)}
                   >
                     <Sparkles size={16} /> {processingProduct === product.id ? "Preparing..." : "Purchase"}
@@ -282,6 +316,8 @@ export default function MarketplacePage() {
             </div>
             {loading ? (
               <p className="p-5 text-ink/68">Loading purchase history...</p>
+            ) : !purchaseHistoryAvailable ? (
+              <p className="p-5 text-ink/68">Purchase history is temporarily unavailable. Academic course access is unaffected.</p>
             ) : purchases.length === 0 ? (
               <p className="p-5 text-ink/68">No marketplace purchases recorded yet.</p>
             ) : (

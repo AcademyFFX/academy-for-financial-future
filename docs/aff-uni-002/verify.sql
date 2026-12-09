@@ -1,0 +1,4 @@
+-- Read-only verification
+SELECT c.relname, c.relrowsecurity, (SELECT count(*) FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=c.relname) AS policies, has_table_privilege('anon',c.oid,'SELECT') AS anon_read FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('university_colleges','university_programs','university_degrees','university_transcripts','student_degree_progress','university_honors','university_departments','university_faculty','university_research_centers','university_academic_calendar','student_academic_affiliations','academic_degree_programs','course_credits','student_credits','degree_requirements','academic_transcript_records','graduation_approvals') ORDER BY 1;
+SELECT count(*) AS courses FROM public.courses;
+SELECT count(*) AS lessons FROM public.lessons;

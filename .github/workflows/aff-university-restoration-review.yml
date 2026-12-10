@@ -1,0 +1,32 @@
+name: AFF University restoration review
+on:
+  push:
+    branches:
+      - fix/aff-university-restoration-review
+    paths:
+      - 'docs/aff-uni-002/**'
+      - '.github/workflows/aff-university-restoration-review.yml'
+permissions:
+  contents: read
+jobs:
+  restoration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: aff_test_only
+          POSTGRES_DB: aff_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aff_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolated SQL acceptance checks
+        run: bash docs/aff-uni-002/test_restore.sh

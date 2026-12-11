@@ -5,7 +5,6 @@ import type { FormEvent } from "react";
 import { Award, SearchCheck } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
-import { createClient } from "@/lib/supabase";
 import { formatStoredCertificateDate } from "@/lib/certificate-record";
 
 type VerificationResult = {
@@ -30,15 +29,16 @@ export default function VerifyCertificatePage() {
     setMessage("Checking AFF certificate registry...");
 
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("digital_certificates")
-        .select("student_name, certificate_name, issue_date, certificate_number, status")
-        .eq("certificate_number", normalizedNumber)
-        .eq("status", "Valid")
-        .maybeSingle();
+      const response = await fetch("/api/verify-certificate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ registry: "digital", certificateNumber: normalizedNumber })
+      });
+      const payload = await response.json();
+      if (!response.ok && response.status !== 404) throw new Error("Verification service unavailable. Please try again later.");
+      const data = payload.verified === true ? payload.certificate : null;
 
-      if (error) throw error;
       if (!data) {
         setMessage("Certificate not found or invalid certificate number.");
         return;

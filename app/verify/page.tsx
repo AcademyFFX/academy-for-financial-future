@@ -4,18 +4,13 @@ import { Search, ShieldCheck, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
-import { createClient } from "@/lib/supabase";
 import { formatStoredCertificateDate } from "@/lib/certificate-record";
 
 type Certificate = {
   certificate_number: string;
   student_name: string;
   course_name: string;
-  score: number;
   issue_date: string;
-  completion_date?: string | null;
-  verification_code: string;
-  instructor_name?: string | null;
 };
 
 export default function VerifyCertificatePage() {
@@ -50,15 +45,15 @@ export default function VerifyCertificatePage() {
     setMessage("Checking certificate record...");
 
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("certificates")
-        .select("certificate_number,student_name,course_name,score,issue_date,completion_date,verification_code,instructor_name")
-        .eq("certificate_number", certificateNumber.trim().toUpperCase())
-        .eq("verification_code", verificationCode.trim().toUpperCase())
-        .maybeSingle();
-
-      if (error) throw error;
+      const response = await fetch("/api/verify-certificate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ registry: "legacy", certificateNumber: certificateNumber, verificationCode })
+      });
+      const payload = await response.json();
+      if (!response.ok && response.status !== 404) throw new Error("Verification service unavailable. Please try again later.");
+      const data = payload.verified === true ? payload.certificate : null;
 
       if (!data) {
         setMessage("Certificate not found or invalid verification code");
@@ -118,12 +113,8 @@ export default function VerifyCertificatePage() {
               <div className="gold-rule my-6" />
               <div className="grid gap-4 text-ink/76 sm:grid-cols-2">
                 <p><span className="text-gold-300">Course Name:</span> {certificate.course_name}</p>
-                <p><span className="text-gold-300">Score:</span> {certificate.score}%</p>
-                <p><span className="text-gold-300">Completion Date:</span> {formatStoredCertificateDate(certificate.completion_date)}</p>
                 <p><span className="text-gold-300">Issue Date:</span> {formatStoredCertificateDate(certificate.issue_date)}</p>
                 <p><span className="text-gold-300">Certificate Number:</span> {certificate.certificate_number}</p>
-                <p><span className="text-gold-300">Instructor:</span> {certificate.instructor_name ?? "Dr. Jean Rene Moricette"}</p>
-                <p className="sm:col-span-2"><span className="text-gold-300">Verification Code:</span> {certificate.verification_code}</p>
               </div>
             </article>
           ) : (

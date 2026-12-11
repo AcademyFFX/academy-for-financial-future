@@ -33,7 +33,7 @@ type BillingHistoryRow = {
   created_at: string;
 };
 
-type PlanConfig = Record<string, { configured: boolean; missingEnv: string | null }>;
+type PlanConfig = Record<string, { configured: boolean; missingEnv: string | null; priceLabel?: string | null }>;
 
 export default function BillingPage() {
   const router = useRouter();
@@ -249,7 +249,7 @@ export default function BillingPage() {
                   <span className="border border-gold-500/25 px-3 py-1 text-xs uppercase tracking-[.18em] text-gold-300">{plan.cadence}</span>
                 </div>
                 <h3 className="mt-5 text-2xl font-semibold text-white">{plan.name}</h3>
-                <p className="mt-2 text-xl font-semibold text-gold-300">{plan.priceLabel}</p>
+                <p className="mt-2 text-xl font-semibold text-gold-300">{plan.mode === "trial" ? "$0" : config?.priceLabel ?? "Price unavailable"}</p>
                 <p className="mt-3 min-h-20 leading-7 text-ink/70">{plan.description}</p>
                 <ul className="mt-4 grid gap-2 text-sm text-ink/72">
                   {plan.features.map((feature) => (
@@ -267,7 +267,7 @@ export default function BillingPage() {
                 >
                   <Sparkles size={16} /> {processingPlan === plan.id ? "Preparing..." : plan.mode === "trial" ? "Start Trial" : "Select Plan"}
                 </button>
-                {missingEnv ? <p className="mt-3 text-xs leading-5 text-amber-200">Administrator configuration needed: {missingEnv}</p> : null}
+                {!loading && !config?.configured ? <p className="mt-3 text-xs leading-5 text-amber-200">This plan is not available for checkout. Contact the Academy.</p> : null}
               </article>
             );})}
           </section>

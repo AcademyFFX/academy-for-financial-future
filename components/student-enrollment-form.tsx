@@ -166,12 +166,22 @@ export function StudentEnrollmentForm() {
           enrollment_status: "Pending Review",
           updated_at: new Date().toISOString()
         }, { onConflict: "auth_user_id" }),
-        supabase.from("student_memberships").upsert({
-          student_id: authUserId,
-          student_email: email,
-          ...membershipStateToDbPayload(membershipState),
-          updated_at: new Date().toISOString()
-        }, { onConflict: "student_id" }),
+        form.membership_plan === "Free Trial"
+          ? fetch("/api/billing/checkout", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ planId: "free-trial" })
+            }).then(async (response) => {
+              if (response.ok) return { error: null };
+              const result = await response.json();
+              return { error: { message: result.error ?? "Unable to initialize trial." } };
+            })
+          : supabase.from("student_memberships").insert({
+              student_id: authUserId,
+              student_email: email,
+              ...membershipStateToDbPayload(membershipState),
+              updated_at: new Date().toISOString()
+            }),
         supabase.from("student_status_history").insert({
           auth_user_id: authUserId,
           student_id: studentId,

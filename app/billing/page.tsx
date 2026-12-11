@@ -184,14 +184,15 @@ export default function BillingPage() {
       />
       <Section>
         <SectionInner className="grid gap-8">
-          <p className="text-sm text-ink/72">{message}</p>
+          <div className="billing-center">
+          <p role="status" className="billing-status text-sm text-ink/72">{message}</p>
           {loadError ? (
             <button className="w-fit border border-gold-500/35 px-5 py-3 text-sm font-semibold text-gold-300" type="button" onClick={loadBilling}>
               Retry Billing Sync
             </button>
           ) : null}
 
-          <section className="grid gap-5 lg:grid-cols-[380px_1fr]">
+          <section className="billing-account-grid grid gap-5 lg:grid-cols-[380px_1fr]">
             <aside className="terminal-panel h-fit p-6">
               <div className="flex items-center gap-3">
                 <ShieldCheck className="text-gold-300" size={24} />
@@ -237,13 +238,13 @@ export default function BillingPage() {
             </section>
           </section>
 
-          <section className="grid gap-5 xl:grid-cols-5">
+          <section className="billing-plan-grid grid gap-5">
             {billingPlans.map((plan) => {
               const config = planConfig[plan.id];
               const missingEnv = config?.missingEnv;
               const disabled = loading || Boolean(processingPlan) || !config?.configured || Boolean(missingEnv) || (plan.mode === "trial" && Boolean(membership));
               return (
-              <article key={plan.id} className={`terminal-panel flex flex-col p-5 ${plan.highlighted ? "shadow-gold" : ""}`}>
+              <article key={plan.id} className={`billing-plan terminal-panel flex flex-col p-5 ${plan.highlighted ? "shadow-gold" : ""}`}>
                 <div className="flex items-center justify-between gap-3">
                   <Crown className="text-gold-300" size={22} />
                   <span className="border border-gold-500/25 px-3 py-1 text-xs uppercase tracking-[.18em] text-gold-300">{plan.cadence}</span>
@@ -306,6 +307,7 @@ export default function BillingPage() {
               </div>
             )}
           </section>
+        </div>
         </SectionInner>
       </Section>
     </>

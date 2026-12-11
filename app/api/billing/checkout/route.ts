@@ -56,14 +56,15 @@ export async function POST(request: Request) {
       const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       const adminSupabase = createSupabaseAdminClient();
       const trialState = buildFreeTrialState();
-      const { error } = await adminSupabase.from("student_memberships").upsert({
+      const { error } = await adminSupabase.from("student_memberships").insert({
         student_id: user.id,
         student_email: user.email ?? "",
         ...membershipStateToDbPayload(trialState),
         trial_ends_at: trialEndsAt,
         updated_at: new Date().toISOString()
-      }, { onConflict: "student_id" });
+      });
 
+      if (error?.code === "23505") return NextResponse.json({ error: "A membership record already exists. Contact the Academy for assistance with trial eligibility." }, { status: 409 });
       if (error) throw error;
       return NextResponse.json({ url: "/billing?trial=started" });
     }

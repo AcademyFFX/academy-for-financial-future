@@ -94,7 +94,12 @@ export function hasAcademyAccess(membership?: {
   current_period_end?: string | null;
 }) {
   if (!membership) return false;
-  if (hasFullCourseAccess(membership)) return true;
+  // Commercial subscription access requires a valid, unexpired billing period.
+  // Independently granted academic enrollments must be evaluated separately.
+  if (hasFullCourseAccess(membership)) {
+    const periodEnd = Date.parse(membership.current_period_end ?? "");
+    return Number.isFinite(periodEnd) && periodEnd > Date.now();
+  }
   if (hasPreviewAccess(membership) && membership.trial_ends_at) {
     return new Date(membership.trial_ends_at).getTime() > Date.now();
   }

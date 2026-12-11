@@ -21,7 +21,7 @@ export async function GET() {
     const priceId = plan?.priceEnv ? process.env[plan.priceEnv] : undefined;
     const key = process.env.STRIPE_SECRET_KEY;
     const unavailable = { configured: false, priceLabel: null, missingEnv: null };
-    if (!priceId || !key) return [planId, unavailable];
+    if (process.env.AFF_PAID_CHECKOUT_ENABLED !== "true" || !priceId || !key) return [planId, unavailable];
     try {
       const response = await fetch("https://api.stripe.com/v1/prices/" + encodeURIComponent(priceId), {
         headers: { Authorization: "Bearer " + key },
@@ -78,6 +78,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ url: "/billing?trial=started" });
     }
 
+    if (process.env.AFF_PAID_CHECKOUT_ENABLED !== "true") {
+      return NextResponse.json({ error: "Paid checkout is not currently available." }, { status: 503 });
+    }
+
     if (!plan.priceEnv) {
       return NextResponse.json({ error: "This plan is not configured for Stripe Checkout." }, { status: 400 });
     }
@@ -130,7 +134,7 @@ export async function POST(request: Request) {
     const adminSupabase = createSupabaseAdminClient();
     const { data: existingMembership } = await adminSupabase
       .from("student_memberships")
-      .select("active_membership_plan, membership_plan, payment_status, membership_status")
+      .select("active_membership_plan, membership_plan, payment_status, membership_status, account_status, selected_membership_plan")
       .eq("student_id", user.id)
       .maybeSingle();
     const existingState = normalizeMembershipState(existingMembership);

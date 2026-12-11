@@ -11,27 +11,36 @@ type CheckoutSessionResponse = {
   customer?: string;
 };
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
-  return NextResponse.json({
-    plans: Object.fromEntries(
-      ["free-trial", "monthly-membership", "annual-membership", "premium-mentorship", "certification-fee"].map((planId) => {
-        const plan = getBillingPlan(planId);
-        return [planId, {
-          configured: !plan?.priceEnv || Boolean(process.env[plan.priceEnv]),
-          missingEnv: plan?.priceEnv && !process.env[plan.priceEnv] ? plan.priceEnv : null
-        }];
-      })
-    ),
-    requiredEnvironmentVariables: [
-      "STRIPE_SECRET_KEY",
-      "STRIPE_WEBHOOK_SECRET",
-      "STRIPE_MONTHLY_MEMBERSHIP_PRICE_ID",
-      "STRIPE_ANNUAL_MEMBERSHIP_PRICE_ID",
-      "STRIPE_PREMIUM_MENTORSHIP_PRICE_ID",
-      "STRIPE_CERTIFICATION_FEE_PRICE_ID",
-      "NEXT_PUBLIC_SITE_URL"
-    ]
-  });
+  const ids = ["free-trial", "monthly-membership", "annual-membership", "premium-mentorship", "certification-fee"];
+  const plans = await Promise.all(ids.map(async planId => {
+    const plan = getBillingPlan(planId);
+    if (plan?.mode === "trial") return [planId, { configured: true, priceLabel: "$0", missingEnv: null }];
+    const priceId = plan?.priceEnv ? process.env[plan.priceEnv] : undefined;
+    const key = process.env.STRIPE_SECRET_KEY;
+    const unavailable = { configured: false, priceLabel: null, missingEnv: null };
+    if (!priceId || !key) return [planId, unavailable];
+    try {
+      const response = await fetch("https://api.stripe.com/v1/prices/" + encodeURIComponent(priceId), {
+        headers: { Authorization: "Bearer " + key },
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000)
+      });
+      if (!response.ok) return [planId, unavailable];
+      const price = await response.json();
+      if (!price.active || price.billing_scheme !== "per_unit" || price.custom_unit_amount || !Number.isSafeInteger(price.unit_amount) || price.unit_amount < 0 || price.currency !== "usd" || price.type !== (plan?.mode === "subscription" ? "recurring" : "one_time")) return [planId, unavailable];
+      const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(price.unit_amount / 100);
+      const recurring = price.recurring;
+      if (plan?.mode === "subscription" && (!recurring || recurring.usage_type !== "licensed" || !Number.isSafeInteger(recurring.interval_count) || recurring.interval_count < 1 || !["day", "week", "month", "year"].includes(recurring.interval))) return [planId, unavailable];
+      const cadence = recurring ? " / " + (recurring.interval_count === 1 ? recurring.interval : recurring.interval_count + " " + recurring.interval + "s") : "";
+      return [planId, { configured: true, priceLabel: amount + cadence, missingEnv: null }];
+    } catch {
+      return [planId, unavailable];
+    }
+  }));
+  return NextResponse.json({ plans: Object.fromEntries(plans) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {

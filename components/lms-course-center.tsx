@@ -174,6 +174,7 @@ function quizRowsFromAssets(assets: DbRow[], lessons: DbRow[]) {
 
 export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
   const router = useRouter();
+  const [adminPreview, setAdminPreview] = useState(false);
   const [userId, setUserId] = useState("");
   const [studentDbId, setStudentDbId] = useState("");
   const [studentName, setStudentName] = useState("AFF Student");
@@ -202,7 +203,16 @@ export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
         return;
       }
       if (await getClientAdminStatus()) {
-        router.replace("/admin/course-management");
+        if (!courseCode) { router.replace("/admin/course-management"); return; }
+        setAdminPreview(true);
+        const { data: courseRows, error: courseError } = await supabase.from("courses").select("id,course_code,course_name,description,department_name,instructor,instructor_name,thumbnail_url,publication_status").eq("publication_status","Published");
+        if (courseError) throw courseError;
+        const matched = (courseRows ?? []).filter(course => [course.course_code, course.course_name].some(candidate => candidate && safeSlug(candidate) === safeSlug(courseCode)));
+        const { data: lessonRows, error: lessonError } = await supabase.from("lessons").select("id,course_id,lesson_title,title,lesson_order,description,publication_status").in("course_id",matched.map(course => course.id)).eq("publication_status","Published").order("lesson_order");
+        if (lessonError) throw lessonError;
+        setCourses(matched);
+        setLessons(lessonRows ?? []);
+        setMessage("Administrator preview — read only. No student records will be modified.");
         return;
       }
       setUserId(user.id);
@@ -254,7 +264,7 @@ export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Run the AFF LMS migration to enable managed courses.");
     }
-  }, [router]);
+  }, [router, courseCode]);
 
   useEffect(() => { loadLms(); }, [loadLms]);
 
@@ -290,7 +300,7 @@ export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
   }
 
   async function enroll(courseId: string) {
-    if (!userId || !studentDbId) return;
+    if (adminPreview || !userId || !studentDbId) return;
     const supabase = createClient();
     const course = courses.find((item) => idOf(item) === courseId);
     const courseName = value(course, ["course_name", "title"], "Selected course");
@@ -329,6 +339,7 @@ export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
   }
 
   async function issueCertificate(course: DbRow, newlyPassedQuizId = "") {
+    if (adminPreview) return;
     const courseId = idOf(course);
     if (sameText(value(course, ["course_name", "title"]), "Forex Foundations")) {
       setMessage("Forex Foundations certification requires the separate guarded certification examination.");
@@ -632,7 +643,7 @@ export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
         const canonicalCourseLessons = publishedLessons.filter((lesson) => value(lesson, ["course_id"]) === courseId);
         const percent = coursePercent(courseId);
         const courseModules = modules.filter((module) => value(module, ["course_id"]) === courseId);
-        const courseSections = courseModules.length ? courseModules : [{ id: `lessons-${courseId}`, module_title: "Lessons", course_id: courseId }];
+        const courseSections = !adminPreview && courseModules.length ? courseModules : [{ id: `lessons-${courseId}`, module_title: "Lessons", course_id: courseId }];
         const certificate = certificates.find((item) => value(item, ["course_name"]) === value(course, ["course_name", "title"]));
         const courseName = value(course, ["course_name", "title"]);
         const courseLinkKey = value(course, ["course_code"], safeSlug(courseName));
@@ -645,14 +656,14 @@ export function LmsCourseCenter({ courseCode }: { courseCode?: string }) {
               <div className="p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div><p className="text-xs uppercase tracking-[.2em] text-gold-300">{value(course, ["department_name"], "AFF Global University")} · {canonicalCourseLessons.length} lesson{canonicalCourseLessons.length === 1 ? "" : "s"}</p><Link href={`/courses/managed/${encodeURIComponent(courseLinkKey)}`}><h3 className="mt-2 text-2xl font-semibold text-white hover:text-gold-300">{courseName}</h3></Link><p className="mt-3 leading-7 text-ink/70">{value(course, ["description"])}</p>{value(course, ["certification_title"]) ? <p className="mt-3 text-sm font-semibold text-gold-300">Certification: {value(course, ["certification_title"])}</p> : null}</div>
-                  <button className="shrink-0 bg-gold-500 px-4 py-3 text-sm font-bold text-navy-950 disabled:opacity-60" disabled={enrolled} onClick={() => enroll(courseId)}>{enrolled ? "Enrolled" : "Enroll"}</button>
+                  <button className="shrink-0 bg-gold-500 px-4 py-3 text-sm font-bold text-navy-950 disabled:opacity-60" disabled={adminPreview || enrolled} onClick={() => enroll(courseId)}>{adminPreview ? "Read-only preview" : enrolled ? "Enrolled" : "Enroll"}</button>
                 </div>
                 <div className="mt-5"><div className="mb-2 flex justify-between text-sm"><span>{percent}% complete</span><span className="text-gold-300">{value(course, ["instructor", "instructor_name"])}</span></div><ProgressBar value={percent} /></div>
                 {certificate ? <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-gold-300"><Award size={17} /> Certificate · {value(certificate, ["certificate_number"])}</p> : null}
               </div>
             </div>
 
-            {enrolled ? <div className="grid gap-px bg-gold-500/14">
+            {(enrolled || adminPreview) ? <div className="grid gap-px bg-gold-500/14">
               {courseSections.map((module) => {
                 const moduleId = idOf(module);
                 const moduleLessons = canonicalCourseLessons;

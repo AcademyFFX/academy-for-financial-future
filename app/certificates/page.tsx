@@ -58,7 +58,6 @@ export default function CertificatesPage() {
   const [affStudentId, setAffStudentId] = useState("Student ID pending");
   const [courseName, setCourseName] = useState(certificationCourseName);
   const [loading, setLoading] = useState(true);
-  const [issuing, setIssuing] = useState(false);
   const [message, setMessage] = useState("Certification unlocks after required lessons, quiz, and approved assignments are complete.");
 
   const eligibilityPercent = useMemo(() => {
@@ -226,51 +225,18 @@ export default function CertificatesPage() {
       setEligibility(nextEligibility);
 
       const hasCourseCertificate = digitalCertificates.length > 0 || legacyCertificates.some((certificate) => certificate.course_name.trim().toLowerCase() === String(course.course_name).trim().toLowerCase());
-      if (nextEligibility.eligible && !hasCourseCertificate) {
-        await issueCertificate(nextEligibility.passingAttemptId, true);
-      } else {
-        setMessage(nextEligibility.eligible ? "Certification unlocked. Certificate is ready." : "Complete all certification requirements to unlock your certificate.");
-      }
+      setMessage(hasCourseCertificate ? "Your issued certificate is available below." : nextEligibility.eligible ? "Academic requirements complete. Awaiting Academic Office approval." : "Complete all certification requirements.");
     } catch (error) {
       setMessage(getErrorMessage(error, "Unable to load certification status."));
     } finally {
       setLoading(false);
     }
-  // Automatic issuance delegates every integrity check to the guarded database function.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   useEffect(() => {
     loadCertification();
   }, [loadCertification]);
-
-  async function issueCertificate(attemptId = eligibility?.passingAttemptId ?? "", automatic = false) {
-    setIssuing(true);
-    setMessage(automatic ? "Certification complete. Issuing certificate..." : "Checking eligibility and issuing certificate...");
-
-    try {
-      const supabase = createClient();
-      if (!eligibility?.eligible || !attemptId) {
-        setMessage("Certification is locked until all lessons, quiz, and assignments are complete.");
-        return;
-      }
-
-      const { data, error } = await supabase
-        .rpc("issue_aff_certificate", { p_attempt_id: Number(attemptId) })
-        .single();
-
-      if (error) throw error;
-      if (!data) throw new Error("Certificate issuance did not return a verified certificate.");
-
-      const certificate = { ...normalizeCertificate(data as DbRow, "digital"), score: eligibility.score };
-      setCertificates((current) => current.some((item) => item.id === certificate.id) ? current : [certificate, ...current]);
-      setMessage("Certificate issued successfully.");
-    } catch (error) {
-      setMessage(getErrorMessage(error, "Unable to issue certificate."));
-    } finally {
-      setIssuing(false);
-    }
-  }
 
   async function downloadCertificate(certificate: Certificate) {
     const verificationUrl = buildAffCertificateVerificationUrl(certificate.certificate_number);
@@ -292,7 +258,7 @@ export default function CertificatesPage() {
       <PageHeader
         eyebrow="Certificates"
         title="Certification unlocks through verified completion."
-        text="Complete the published Forex Foundations curriculum, required assignments, and certification examination to generate a verified Academy certificate."
+        text="Complete the published Forex Foundations curriculum, required assignments, and certification examination to qualify for Academic Office approval."
       />
       <Section>
         <SectionInner className="grid gap-6">
@@ -307,11 +273,10 @@ export default function CertificatesPage() {
               <button
                 className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-5 py-3 font-semibold text-gold-300 disabled:opacity-50"
                 type="button"
-                onClick={() => issueCertificate()}
-                disabled={issuing || !eligibility?.eligible}
+                disabled
               >
                 {eligibility?.eligible ? <Award size={18} /> : <LockKeyhole size={18} />}
-                {issuing ? "Issuing..." : eligibility?.eligible ? "Issue Certificate" : "Locked"}
+                {eligibility?.eligible ? "Academic Office Approval Required" : "Locked"}
               </button>
             </div>
 

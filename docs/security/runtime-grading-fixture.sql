@@ -66,3 +66,27 @@ do $$ begin
 end $$;
 reset role;
 select 'Synthetic manual review checks passed' as result;
+
+-- Wrapper authorization only: stub issuer is not the production issuance function.
+drop function public.issue_aff_certificate(bigint);
+create table public.digital_certificates(id bigint generated always as identity,attempt_id bigint unique);
+create function public.issue_aff_certificate(bigint) returns setof public.digital_certificates language plpgsql as $$ begin
+ insert into public.digital_certificates(attempt_id) values($1) on conflict(attempt_id) do nothing;
+ return query select * from public.digital_certificates where attempt_id=$1;
+end $$;
+\ir aff-fxa-010-approval-draft.sql
+grant execute on function public.aff_admin_approve_certificate(bigint) to authenticated;
+set role authenticated;
+select set_config('test.uid','00000000-0000-0000-0000-000000000002',false);
+do $$ begin
+ begin perform public.aff_admin_approve_certificate(2); raise exception 'Unexpected success'; exception when insufficient_privilege then null; end;
+end $$;
+select set_config('test.uid','00000000-0000-0000-0000-000000000001',false);
+do $$ begin
+ begin perform public.aff_admin_approve_certificate(1); raise exception 'Unexpected success'; exception when raise_exception then if sqlerrm <> 'Explicit academic approval required' then raise; end if; end;
+ perform public.aff_admin_approve_certificate(2);
+ perform public.aff_admin_approve_certificate(2);
+end $$;
+reset role;
+do $$ begin if (select count(*) from public.digital_certificates)<>1 then raise exception 'Unexpected certificate count'; end if; end $$;
+select 'Synthetic certificate wrapper checks passed' as result;

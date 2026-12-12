@@ -1274,9 +1274,9 @@ export function AdminLmsManager({ initialCourseId = "", createMode = false }: { 
             <Link href="/admin/course-management/upload-center" className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">
               <UploadCloud size={17} /> Upload Course Media
             </Link>
-            <Link href="/student-courses" className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">
+            {selectedCourse ? <Link href={`/courses/managed/${encodeURIComponent(value(selectedCourse, ["course_code", "slug"], safeName(value(selectedCourse, ["course_name", "title"]))))}`} className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">
               <Eye size={17} /> Preview Student Experience
-            </Link>
+            </Link> : <button type="button" disabled className="border border-gold-500/40 px-4 py-3 text-sm text-gold-300 opacity-50">Select a course to preview</button>}
           </div>
         </div>
       </div>

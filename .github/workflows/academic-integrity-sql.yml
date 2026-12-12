@@ -1,0 +1,34 @@
+name: Academic integrity SQL validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/*.sql'
+      - '.github/workflows/academic-integrity-sql.yml'
+permissions:
+  contents: read
+jobs:
+  sql-parse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PostgreSQL parser
+        run: pip install pglast==7.7
+      - name: Parse review-only SQL candidates
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from pglast import parse_sql, parse_plpgsql
+          files = sorted(Path('docs/security').glob('aff-fxa-*-draft.sql'))
+          assert files, 'No SQL candidates found'
+          for path in files:
+              sql = path.read_text()
+              parse_sql(sql)
+              # Parse PL/pgSQL bodies separately from top-level SQL.
+              if 'language plpgsql' in sql.lower():
+                  parse_plpgsql(sql)
+              print('Parsed:', path)
+          PY

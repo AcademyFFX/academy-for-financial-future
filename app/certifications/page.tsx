@@ -389,7 +389,7 @@ export default function CertificationsPage() {
   async function saveManualReview(item: ReviewQueueItem) {
     const draft = reviewDrafts[item.id];
     const manualScore = Number(draft?.score ?? "");
-    if (!Number.isFinite(manualScore) || manualScore < 0 || manualScore > 100) {
+    if (!draft?.score?.trim() || !Number.isFinite(manualScore) || manualScore < 0 || manualScore > 100) {
       setMessage("Manual review score must be between 0 and 100.");
       return;
     }
@@ -400,48 +400,13 @@ export default function CertificationsPage() {
       const comments = draft?.comments?.trim() ?? "";
       const status = draft?.status ?? "Reviewed";
 
-      const { error: responseError } = await supabase
-        .from("certification_exam_responses")
-        .update({ manual_points: manualScore, instructor_comments: comments })
-        .eq("id", item.responseId);
-      if (responseError) throw responseError;
-
-      const { error: queueError } = await supabase
-        .from("certification_review_queue")
-        .update({
-          manual_score: manualScore,
-          instructor_comments: comments,
-          review_status: status,
-          reviewed_by: adminEmail,
-          reviewed_at: new Date().toISOString()
-        })
-        .eq("id", item.id);
-      if (queueError) throw queueError;
-
-      const relatedReviews = reviewQueue.filter((review) => review.attemptId === item.attemptId);
-      const allReviewed = relatedReviews.every((review) => review.id === item.id || review.reviewStatus !== "Pending Review");
-      if (allReviewed && status !== "Returned") {
-        const attempt = attempts.find((entry) => entry.id === item.attemptId);
-        const finalScore = Math.round(((attempt?.automaticScore ?? 0) + manualScore) / 2);
-        const catalogItem = attempt ? catalog.find((entry) => entry.id === attempt.certificationId) : undefined;
-        const passed = finalScore >= (catalogItem?.passingScore ?? 80);
-
-        const { error: attemptError } = await supabase
-          .from("certification_exam_attempts")
-          .update({
-            score: finalScore,
-            manual_score: manualScore,
-            result: passed ? "Pass" : "Fail",
-            pass_fail: passed ? "Pass" : "Fail",
-            status: "Completed",
-            reviewed_by: adminEmail,
-            reviewed_at: new Date().toISOString(),
-            instructor_comments: comments
-          })
-          .eq("id", item.attemptId);
-        if (attemptError) throw attemptError;
-
-      }
+      const { error: reviewError } = await supabase.rpc("aff_review_exam_response", {
+        p_review_id: Number(item.id),
+        p_percent: manualScore,
+        p_comments: comments,
+        p_status: status
+      });
+      if (reviewError) throw reviewError;
 
       setMessage("Instructor review saved.");
       await loadCenter();

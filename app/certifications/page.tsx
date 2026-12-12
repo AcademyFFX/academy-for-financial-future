@@ -39,7 +39,6 @@ type QuestionItem = {
   questionType: string;
   prompt: string;
   options: string[];
-  correctAnswer: string;
   points: number;
   sortOrder: number;
   requiresManualReview: boolean;
@@ -160,7 +159,6 @@ function normalizeQuestion(row: DbRow): QuestionItem {
     questionType: value(row, ["question_type"], "Multiple Choice"),
     prompt: value(row, ["prompt"], "Certification question"),
     options: normalizeOptions(row.options),
-    correctAnswer: value(row, ["correct_answer"]),
     points: numberValue(row, ["points"], 10),
     sortOrder: numberValue(row, ["sort_order"]),
     requiresManualReview: Boolean(row.requires_manual_review) || manualQuestionTypes.has(value(row, ["question_type"]))
@@ -283,7 +281,7 @@ export default function CertificationsPage() {
       const [catalogResult, examsResult, questionsResult, attemptsResult, certificatesResult, reviewResult] = await Promise.all([
         supabase.from("certification_catalog").select("*").order("sort_order", { ascending: true }),
         supabase.from("certification_exams").select("*").order("created_at", { ascending: true }),
-        supabase.from("certification_exam_questions").select("*").order("sort_order", { ascending: true }),
+        supabase.from("certification_exam_questions").select("id,exam_id,question_type,prompt,options,points,sort_order,requires_manual_review,created_at").order("sort_order", { ascending: true }),
         supabase.from("certification_exam_attempts").select("*").order("submitted_at", { ascending: false }),
         supabase.from("digital_certificates").select("*").order("issue_date", { ascending: false }),
         supabase.from("certification_review_queue").select("*").order("created_at", { ascending: false })
@@ -383,95 +381,15 @@ export default function CertificationsPage() {
         return;
       }
 
-      const totalPoints = selectedQuestions.reduce((total, question) => total + question.points, 0);
-      let automaticPoints = 0;
-      const hasManualReview = selectedQuestions.some((question) => question.requiresManualReview);
-
-      const responsePayloads = selectedQuestions.map((question) => {
-        const response = (answers[question.id] ?? "").trim();
-        const autoGraded = question.questionType === "Multiple Choice" || question.questionType === "True/False";
-        const isCorrect = autoGraded && response.toLowerCase() === question.correctAnswer.toLowerCase();
-        const autoPoints = isCorrect ? question.points : 0;
-        automaticPoints += autoPoints;
-        return {
-          question,
-          payload: {
-            question_id: question.id,
-            question_type: question.questionType,
-            response,
-            auto_correct: autoGraded ? isCorrect : null,
-            auto_points: autoPoints,
-            manual_points: question.requiresManualReview ? null : 0,
-            instructor_comments: null
-          }
-        };
+      const submittedAnswers = Object.fromEntries(selectedQuestions.map(question => [question.id, (answers[question.id] ?? "").trim()]));
+      const { data: attemptId, error: submitError } = await supabase.rpc("aff_submit_exam", {
+        p_exam_id: Number(selectedExam.id),
+        p_answers: submittedAnswers
       });
-
-      const automaticScore = totalPoints ? Math.round((automaticPoints / totalPoints) * 100) : 0;
-      const finalResult = hasManualReview ? "Pending Review" : automaticScore >= selectedCatalog.passingScore ? "Pass" : "Fail";
-
-      const { data: attemptData, error: attemptError } = await supabase
-        .from("certification_exam_attempts")
-        .insert({
-          student_id: user.id,
-          student_name: studentName,
-          student_email: user.email,
-          aff_student_id: affStudentId,
-          exam_id: selectedExam.id,
-          certification_id: selectedCatalog.id,
-          score: automaticScore,
-          automatic_score: automaticScore,
-          manual_score: 0,
-          attempt_number: priorAttempts + 1,
-          result: finalResult,
-          pass_fail: finalResult,
-          status: hasManualReview ? "Pending Review" : "Completed",
-          submitted_at: new Date().toISOString()
-        })
-        .select("*")
-        .single();
-
-      if (attemptError) throw attemptError;
-      const attempt = normalizeAttempt(attemptData as DbRow);
-
-      const { data: responseData, error: responseError } = await supabase
-        .from("certification_exam_responses")
-        .insert(responsePayloads.map(({ payload }) => ({ ...payload, attempt_id: attempt.id })))
-        .select("*");
-
-      if (responseError) throw responseError;
-
-      const manualReviews = responsePayloads
-        .map(({ question, payload }, index) => ({
-          question,
-          payload,
-          responseId: value(((responseData ?? []) as DbRow[])[index] ?? {}, ["id"])
-        }))
-        .filter((item) => item.question.requiresManualReview);
-
-      if (manualReviews.length > 0) {
-        const { error: reviewError } = await supabase.from("certification_review_queue").insert(
-          manualReviews.map((item) => ({
-            attempt_id: attempt.id,
-            response_id: item.responseId || null,
-            student_id: user.id,
-            student_name: studentName,
-            certification_name: selectedCatalog.certificateName,
-            exam_title: selectedExam.examTitle,
-            question_type: item.question.questionType,
-            prompt: item.question.prompt,
-            response: item.payload.response,
-            review_status: "Pending Review"
-          }))
-        );
-        if (reviewError) throw reviewError;
-      } else if (finalResult === "Pass") {
-        await issueCertificate(attempt.id);
-      }
-
+      if (submitError) throw submitError;
+      if (attemptId == null) throw new Error("No submission receipt returned.");
       setAnswers({});
-      setAttempts((current) => [attempt, ...current]);
-      setMessage(hasManualReview ? "Exam submitted. Essay and chart analysis responses are waiting for instructor review." : `Exam submitted. Result: ${finalResult}.`);
+      setMessage("Exam submitted. Official results are recorded by the Academy. Certification requires authorized review.");
       await loadCenter();
     } catch (error) {
       setMessage(errorMessage(error, "Unable to submit certification exam."));

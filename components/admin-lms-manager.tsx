@@ -443,7 +443,7 @@ export function AdminLmsManager({ initialCourseId = "", createMode = false }: { 
       setAuthorized(true);
       const [courseResult, lessonResult, assetResult, enrollmentResult] = await Promise.all([
         supabase.from("courses").select("*").order("updated_at", { ascending: false }),
-        supabase.from("lessons").select("*").order("lesson_order", { ascending: true }),
+        supabase.rpc("aff_admin_list_lessons"),
         supabase.from("course_assets").select("*").order("display_order", { ascending: true }),
         supabase.from("enrollments").select("*")
       ]);

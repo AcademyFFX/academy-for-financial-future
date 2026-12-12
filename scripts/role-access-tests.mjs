@@ -661,3 +661,12 @@ assert.doesNotMatch(adminCertifications, /redirect\("\/certifications"\)/, "/adm
 assert.doesNotMatch(adminLiveClassroom, /redirect\("\/live-classroom"\)/, "/admin/live-classroom must not redirect through student-facing route alias");
 
 console.log("AFF role access tests passed.");
+
+// AFF-FXA-048: static preview regression checks.
+assert.ok(middleware.includes("!isStudentLessonPreview && !isManagedCoursePreview"));
+assert.ok(lmsCourseCenter.includes("if (!courseCode) { router.replace"));
+assert.ok(lmsCourseCenter.includes("disabled={adminPreview || enrolled}"));
+assert.ok(lmsCourseCenter.includes("if (adminPreview || !userId || !studentDbId) return;"));
+assert.ok(adminLmsManager.includes("Select a course to preview"));
+assert.ok(studentLessonViewer.includes("disabled={state.isAdmin}"));
+console.log("AFF-FXA-048 static preview checks passed");

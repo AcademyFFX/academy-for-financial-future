@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install PostgreSQL parser
-        run: pip install pglast==7.7
+        run: pip install pglast==7.25
       - name: Parse review-only SQL candidates
         run: |
           python - <<'PY'

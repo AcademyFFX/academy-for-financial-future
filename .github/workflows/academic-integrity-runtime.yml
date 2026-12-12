@@ -25,7 +25,7 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
-      - name: Run isolated confidentiality tests
+      - name: Run isolated confidentiality and grading tests
         env:
           PGPASSWORD: synthetic-test-only
-        run: psql -h 127.0.0.1 -U postgres -d aff_test -v ON_ERROR_STOP=1 -f docs/security/runtime-access-fixture.sql
+        run: psql -h 127.0.0.1 -U postgres -d aff_test -v ON_ERROR_STOP=1 -f docs/security/runtime-grading-fixture.sql

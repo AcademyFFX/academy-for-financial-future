@@ -561,7 +561,7 @@ export default function StudentLessonViewerPage() {
       const isAdmin = await getClientAdminStatus();
       const [courseResult, lessonResult, assetResult, progressResult, homeworkResult, assignmentResult] = await Promise.all([
         supabase.from("courses").select("*"),
-        supabase.from("lessons").select("*").order("lesson_order"),
+        supabase.from("lessons").select("id,course_id,lesson_title,title,slug,description,lesson_order,created_at,video_url,pdf_notes_url,updated_at,video_provider,video_title,video_duration_seconds,video_thumbnail_url,transcript_text,learning_objectives,chapter_markers,video_type,module_id,lesson_summary,full_content,transcript,estimated_duration,publication_status,free_preview,required_completion,canonical_quiz_group_id").order("lesson_order"),
         supabase.from("course_assets").select("*").eq("asset_status", "Published").order("display_order", { ascending: true }),
         supabase.from("lesson_progress").select("*").eq("student_id", user.id),
         isAdmin ? Promise.resolve({ data: [], error: null }) : supabase.from("homework_submissions").select("*").eq("student_id", user.id).order("created_at", { ascending: false }),
@@ -582,6 +582,11 @@ export default function StudentLessonViewerPage() {
         .sort((left, right) => lessonOrder(left) - lessonOrder(right) || Number(idOf(left)) - Number(idOf(right)));
       const lesson = courseLessons.find((item) => lessonMatchesParam(item, params.lessonId));
       if (!lesson) throw new Error("Lesson not found or not available.");
+      if (isAdmin) {
+        const { data: instructorNotes, error: instructorNotesError } = await supabase.rpc("aff_admin_lesson_notes", { p_lesson_id: Number(idOf(lesson)) });
+        if (instructorNotesError) throw instructorNotesError;
+        lesson.instructor_notes = instructorNotes;
+      }
 
       if (!isAdmin && !isPublished(course, ["publication_status", "status"])) {
         router.replace("/student-courses");

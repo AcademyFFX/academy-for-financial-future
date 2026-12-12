@@ -346,18 +346,6 @@ export default function CertificationsPage() {
     return map;
   }, [attempts]);
 
-  async function issueCertificate(attemptId: string) {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .rpc("issue_aff_certificate", { p_attempt_id: Number(attemptId) })
-      .single();
-
-    if (error) throw error;
-    if (!data) throw new Error("Certificate issuance did not return a verified certificate.");
-    const certificate = normalizeCertificate(data as DbRow);
-    setCertificates((current) => current.some((item) => item.id === certificate.id) ? current : [certificate, ...current]);
-  }
-
   async function submitExam(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedExam || !selectedCatalog || selectedQuestions.length === 0) {
@@ -445,7 +433,7 @@ export default function CertificationsPage() {
             manual_score: manualScore,
             result: passed ? "Pass" : "Fail",
             pass_fail: passed ? "Pass" : "Fail",
-            status: passed ? "Certification Approved" : "Completed",
+            status: "Completed",
             reviewed_by: adminEmail,
             reviewed_at: new Date().toISOString(),
             instructor_comments: comments
@@ -453,9 +441,6 @@ export default function CertificationsPage() {
           .eq("id", item.attemptId);
         if (attemptError) throw attemptError;
 
-        if (passed && attempt && catalogItem) {
-          await issueCertificate(item.attemptId);
-        }
       }
 
       setMessage("Instructor review saved.");

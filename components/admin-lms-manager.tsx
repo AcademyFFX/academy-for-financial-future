@@ -223,6 +223,25 @@ function numberValue(row: DbRow | undefined | null, keys: string[], fallback = 0
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+// The managed course library intentionally redirects administrators to Course Management.
+// Open the existing lesson viewer instead; its authenticated admin mode is read-only.
+function adminLessonPreviewHref(courseId: string, rows: DbRow[]) {
+  if (!/^[1-9][0-9]*$/.test(courseId)) return "";
+  const first = rows
+    .filter((lesson) => value(lesson, ["course_id"]) === courseId && /^[1-9][0-9]*$/.test(value(lesson, ["id"])))
+    .sort((left, right) => numberValue(left, ["lesson_order", "display_order", "sort_order"]) - numberValue(right, ["lesson_order", "display_order", "sort_order"]) || numberValue(left, ["id"]) - numberValue(right, ["id"]))[0];
+  if (!first) return "";
+  return `/student-courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(value(first, ["id"]))}`;
+}
+
+function AdminLessonPreviewLink({ courseId, lessons, label = "Preview", className }: { courseId: string; lessons: DbRow[]; label?: string; className: string }) {
+  const href = adminLessonPreviewHref(courseId, lessons);
+  if (!href) {
+    return <button type="button" disabled title="Select a saved course with at least one lesson to preview." className={`${className} cursor-not-allowed opacity-50`}><Eye size={14} /> {label}</button>;
+  }
+  return <Link href={href} prefetch={false} className={className}><Eye size={14} /> {label}</Link>;
+}
+
 function safeName(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
 }
@@ -1274,9 +1293,7 @@ export function AdminLmsManager({ initialCourseId = "", createMode = false }: { 
             <Link href="/admin/course-management/upload-center" className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">
               <UploadCloud size={17} /> Upload Course Media
             </Link>
-            <Link href="/student-courses" className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">
-              <Eye size={17} /> Preview Student Experience
-            </Link>
+            <AdminLessonPreviewLink courseId={selectedCourseId} lessons={selectedCourseLessons} label="Preview Selected Course" className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300" />
           </div>
         </div>
       </div>
@@ -1354,7 +1371,7 @@ export function AdminLmsManager({ initialCourseId = "", createMode = false }: { 
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => selectCourse(course)} className="inline-flex items-center gap-2 border border-gold-500/40 px-3 py-2 text-xs font-semibold text-gold-300"><Pencil size={14} /> Edit</button>
-                    <Link href={`/courses/managed/${encodeURIComponent(value(course, ["course_code", "slug"], safeName(value(course, ["course_name", "title"]))))}`} className="inline-flex items-center gap-2 border border-gold-500/40 px-3 py-2 text-xs font-semibold text-gold-300"><Eye size={14} /> Preview</Link>
+                    <AdminLessonPreviewLink courseId={courseId} lessons={courseLessons} className="inline-flex items-center gap-2 border border-gold-500/40 px-3 py-2 text-xs font-semibold text-gold-300" />
                     {statusOf(course) === "Published" ? (
                       <button type="button" onClick={() => { selectCourse(course); updateCourseStatus("Draft"); }} className="border border-gold-500/40 px-3 py-2 text-xs font-semibold text-gold-300">Unpublish</button>
                     ) : (
@@ -1550,6 +1567,7 @@ export function AdminLmsManager({ initialCourseId = "", createMode = false }: { 
                 {selectedCourseLessons.map((lesson, index) => (
                   <AdminItem key={value(lesson, ["id"])} title={value(lesson, ["lesson_title", "title"])} meta={`Lesson ${index + 1} · ${value(lesson, ["video_type"], "Text-only lesson")}`} status={statusOf(lesson)}>
                     <button onClick={() => editLesson(lesson)} className="mini-button" type="button">Edit</button>
+                    <AdminLessonPreviewLink courseId={selectedCourseId} lessons={[lesson]} className="mini-button inline-flex items-center gap-1" />
                     <button onClick={() => duplicateLesson(lesson)} className="mini-button" type="button"><Copy size={14} /></button>
                     <button onClick={() => moveLesson(lesson, -1)} className="mini-button" type="button"><ArrowUp size={14} /></button>
                     <button onClick={() => moveLesson(lesson, 1)} className="mini-button" type="button"><ArrowDown size={14} /></button>
@@ -1699,7 +1717,7 @@ export function AdminLmsManager({ initialCourseId = "", createMode = false }: { 
                 </div>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button type="button" onClick={() => updateCourseStatus("Draft")} className="border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">Save Draft</button>
-                  <Link href={`/courses/managed/${encodeURIComponent(courseForm.courseCode || safeName(courseForm.courseTitle))}`} className="border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">Preview</Link>
+                  <AdminLessonPreviewLink courseId={selectedCourseId} lessons={selectedCourseLessons} className="inline-flex items-center gap-2 border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300" />
                   <button type="button" onClick={() => updateCourseStatus("Published")} className="bg-gold-500 px-4 py-3 text-sm font-bold text-navy-950">Publish</button>
                   <button type="button" onClick={() => updateCourseStatus("Draft")} className="border border-gold-500/40 px-4 py-3 text-sm font-semibold text-gold-300">Unpublish</button>
                   <button type="button" onClick={() => updateCourseStatus("Archived")} className="border border-red-400/40 px-4 py-3 text-sm font-semibold text-red-200">Archive</button>

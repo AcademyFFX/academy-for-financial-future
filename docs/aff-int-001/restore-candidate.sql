@@ -1,6 +1,9 @@
 -- AFF-INT-001 candidate; NOT automatically applied.
 -- Execute only after approved isolated test, backup and separate production authorization.
 begin;
+-- Bound locks and execution; an error rolls back the restoration.
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
 do $guard$
 begin
   if not exists (select 1 from storage.buckets where id='chart-analyst-uploads' and not public) then
@@ -297,16 +300,27 @@ alter table public.chart_analyst_reports
 alter table public.chart_analyst_reports add constraint int_chart_checklist_integrity
   check (analysis_status <> 'checklist_only' or (overall_grade is null and risk_rating='Not assessed'));
 
--- Prevent students from writing forged report grades/analytics via the Data API.
-revoke insert, update, delete on public.chart_analyst_reports, public.chart_analyst_usage_events from public, anon, authenticated;
+-- Contain broad observed production grants, including TRUNCATE, MAINTAIN
+-- and sequence manipulation. Restore only authenticated RLS SELECT.
+revoke all on public.chart_analyst_reports, public.chart_analyst_usage_events from public, anon, authenticated;
+revoke all on sequence public.chart_analyst_reports_id_seq, public.chart_analyst_usage_events_id_seq from public, anon, authenticated;
+grant select on public.chart_analyst_reports, public.chart_analyst_usage_events to authenticated;
 grant select, insert on public.chart_analyst_reports, public.chart_analyst_usage_events to service_role;
 grant usage on sequence public.chart_analyst_reports_id_seq, public.chart_analyst_usage_events_id_seq to service_role;
+
+-- Preserve the established owner/admin SELECT policies; remove obsolete write policies.
+drop policy "Students can insert own chart analyst reports" on public.chart_analyst_reports;
+drop policy "Admin can manage chart analyst reports" on public.chart_analyst_reports;
+drop policy "Students can insert own chart analyst usage" on public.chart_analyst_usage_events;
+drop policy "Admin can manage chart analyst usage" on public.chart_analyst_usage_events;
 
 -- Server-only invoker RPCs make each exchange/report and its usage row atomic.
 create function public.aff_int_save_voice_exchange(p_student uuid,p_mode text,p_prompt text,p_answer text,p_topic text,p_recommendations jsonb,p_source text,p_seconds integer)
 returns void language plpgsql security invoker set search_path = '' as $$
 begin
-  if p_student is null or p_source not in ('typed','microphone') or p_seconds not between 0 and 900
+  if p_student is null or p_source is null or p_source not in ('typed','microphone')
+    or p_seconds is null or p_seconds not between 0 and 900 or (p_source='typed' and p_seconds<>0)
+    or p_mode is null or p_prompt is null or p_answer is null
     or length(trim(p_prompt)) not between 1 and 4000 or length(trim(p_answer)) not between 1 and 50000 then
     raise exception 'Invalid voice exchange';
   end if;
@@ -325,8 +339,10 @@ create function public.aff_int_save_chart_checklist(p_student uuid,p_file_name t
 returns public.chart_analyst_reports language plpgsql security invoker set search_path = '' as $$
 declare result public.chart_analyst_reports%rowtype;
 begin
-  if p_student is null or split_part(p_path,'/',1) <> p_student::text or length(trim(p_file_name)) not between 1 and 255
-    or p_file_size not between 0 and 20971520 or jsonb_typeof(p_sections) <> 'array' then
+  if p_student is null or p_path is null or split_part(p_path,'/',1) <> p_student::text
+    or p_file_name is null or length(trim(p_file_name)) not between 1 and 255
+    or p_file_size is null or p_file_size not between 1 and 20971520
+    or p_sections is null or jsonb_typeof(p_sections) <> 'array' then
     raise exception 'Invalid chart checklist';
   end if;
   insert into public.chart_analyst_reports(student_id,file_name,file_type,file_size,storage_path,platform,student_notes,

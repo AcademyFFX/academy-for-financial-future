@@ -6,6 +6,10 @@ end $$;
 create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
+-- Mirror production default grants (including PostgreSQL 17 MAINTAIN).
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 create schema auth;
 create schema storage;
 create table auth.users (id uuid primary key, email text);
@@ -29,6 +33,8 @@ insert into auth.users(id,email) values
 ('00000000-0000-4000-8000-000000000004','inactive-admin@example.invalid');
 -- Use repository migrations for the canonical admin helper and existing chart schema/storage policies.
 \i supabase/migrations/20260715_fix_admin_role_separation.sql
+-- Match production's later containment of anonymous administrator-helper execution.
+revoke execute on function public.is_aff_admin() from anon;
 insert into public.aff_admin_users(user_id,email,is_active) values
 ('00000000-0000-4000-8000-000000000003','active-admin@example.invalid',true),
 ('00000000-0000-4000-8000-000000000004','inactive-admin@example.invalid',false);

@@ -28,3 +28,6 @@ No automated visual AI, real-time market feed, instructor completion workflow, r
 
 ## AFF-INT-001A isolated validation
 The branch-only workflow uses a standard GitHub-hosted runner, a temporary PostgreSQL service, synthetic accounts, and loopback-only application settings; no production or staging credentials are supplied. It exercises real PostgreSQL role/policy behavior and transaction rollback using the checked-in candidate and historical chart/role migrations. It also runs the application build and existing regressions. This is not a hosted Supabase API, audio, or browser end-to-end test. No deployment is authorized. Community display names do not default to a student's email address.
+
+## AFF-INT-001B production-parity hardening
+Read-only production inspection found PostgreSQL 17 and broad historical default grants for browser roles, including sequence access. This revision mirrors those default grants in the ephemeral fixture, tests on PostgreSQL 17, removes all browser-role grants from chart tables and sequences, then restores only authenticated RLS SELECT. Former chart write policies are removed. Server-only invoker RPCs remain the exclusive student-facing write path. Typed exchanges cannot claim transcription duration. Lock and statement timeouts abort stalled SQL. Review RELEASE-RUNBOOK.md and obtain explicit approval before production.

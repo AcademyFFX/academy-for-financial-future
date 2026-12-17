@@ -29,6 +29,11 @@ assert.doesNotMatch(sql,/insert into storage\.buckets|delete from |truncate |dro
 assert.match(sql,/revoke all on function public\.aff_int_save_voice_exchange[^;]+from public,anon,authenticated/);
 assert.match(sql,/revoke all on function public\.aff_int_save_chart_checklist[^;]+from public,anon,authenticated/);
 assert.match(sql,/check \(analysis_status <> 'checklist_only' or \(overall_grade is null/);
+assert.match(sql,/revoke all on public\.chart_analyst_reports, public\.chart_analyst_usage_events from public, anon, authenticated/);
+assert.match(sql,/revoke all on sequence public\.chart_analyst_reports_id_seq, public\.chart_analyst_usage_events_id_seq from public, anon, authenticated/);
+assert.match(sql,/drop policy "Students can insert own chart analyst reports"/);
+assert.match(read(".github/workflows/aff-int-001a.yml"),/image: postgres:17-alpine/);
+assert.match(read("docs/aff-int-001/sandbox-fixture.sql"),/alter default privileges in schema public grant all on tables to anon, authenticated, service_role/);
 assert.match(read("app/api/chart-analyst/route.ts"),/path.startsWith\(user.id \+ "\/"\)/);
 assert.match(read("app/api/voice-coach/route.ts"),/if \(saveError\).*status: 503/);
 assert.doesNotMatch(read("app/trading-floor/page.tsx"),/Live Market Wall|status: "Bullish"|status: "Bearish"/);

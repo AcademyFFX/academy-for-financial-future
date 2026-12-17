@@ -30,11 +30,33 @@ select aff_test.ok((select not public from storage.buckets where id='chart-analy
 select aff_test.ok((select count(*)=0 from public.leaderboard_scores),'no fabricated leaderboard');
 select aff_test.ok((select count(*)=0 from public.trading_floor_sessions),'no fabricated session');
 select aff_test.ok((select count(*)=0 from public.market_commentary),'no fabricated commentary');
+select aff_test.ok(current_setting('server_version_num')::int between 170000 and 179999,'production PostgreSQL major-version parity');
+select aff_test.ok(not exists (
+  select 1 from unnest(array['anon','authenticated']) as r(role_name)
+  cross join unnest(array['public.chart_analyst_reports','public.chart_analyst_usage_events']) as t(table_name)
+  cross join unnest(array['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']) as p(privilege)
+  where has_table_privilege(r.role_name,t.table_name,p.privilege)
+),'no browser-role chart mutation or maintenance privilege');
+select aff_test.ok(not exists (
+  select 1 from unnest(array['anon','authenticated']) as r(role_name)
+  cross join unnest(array['public.chart_analyst_reports_id_seq','public.chart_analyst_usage_events_id_seq']) as s(sequence_name)
+  cross join unnest(array['USAGE','SELECT','UPDATE']) as p(privilege)
+  where has_sequence_privilege(r.role_name,s.sequence_name,p.privilege)
+),'no browser-role chart sequence privileges');
+select aff_test.ok(not exists (
+  select 1 from pg_policies where schemaname='public'
+  and tablename in ('chart_analyst_reports','chart_analyst_usage_events') and cmd <> 'SELECT'
+),'legacy exposed chart write policies removed');
+select aff_test.ok(not has_table_privilege('anon','public.chart_analyst_reports','SELECT')
+  and has_table_privilege('authenticated','public.chart_analyst_reports','SELECT'),'anonymous denied and authenticated RLS read retained');
+select aff_test.ok(not has_table_privilege('anon','public.ai_coach_knowledge','SELECT')
+  and not has_table_privilege('authenticated','public.voice_coach_conversations','TRUNCATE'),'restored-table default grants contained');
 
 set role anon;
 select aff_test.refused('select * from public.voice_coach_conversations','42501','anonymous voice history denied');
 select aff_test.refused('select * from public.student_watchlists','42501','anonymous watchlist denied');
 select aff_test.refused('select * from public.trade_ideas','42501','anonymous trading floor denied');
+select aff_test.refused('select * from public.chart_analyst_reports','42501','anonymous chart reports denied');
 reset role;
 
 -- Test the actual invoker RPC with server role and verify atomic counts.
@@ -43,6 +65,8 @@ select public.aff_int_save_voice_exchange('00000000-0000-4000-8000-000000000001'
 select public.aff_int_save_voice_exchange('00000000-0000-4000-8000-000000000002','Forex Instructor Mode','Explain liquidity','Educational response','liquidity','[]','microphone',15);
 select aff_test.ok((select count(*)=4 from public.voice_coach_conversations),'two exchanges save four messages');
 select aff_test.ok((select count(*)=2 from public.voice_coach_usage_events),'two exchanges save two usage records');
+select aff_test.refused($q$select public.aff_int_save_voice_exchange('00000000-0000-4000-8000-000000000001','Forex Instructor Mode','prompt','answer','topic','[]','typed',15)$q$,'P0001','typed exchanges cannot claim transcription duration');
+select aff_test.refused($q$select public.aff_int_save_voice_exchange('00000000-0000-4000-8000-000000000001','Forex Instructor Mode','prompt','answer','topic','[]','microphone',null)$q$,'P0001','missing transcription duration rejected');
 select public.aff_int_save_chart_checklist('00000000-0000-4000-8000-000000000002','submission.png','image/png',123,
 '00000000-0000-4000-8000-000000000002/submission.png','TradingView',null,true,'Checklist only','[]');
 select aff_test.ok((select count(*)=1 from public.chart_analyst_reports where analysis_status='checklist_only' and overall_grade is null and risk_rating='Not assessed' and dr_moricette_review_mode), 'checklist has no fabricated grade or risk, review request recorded');
@@ -72,6 +96,8 @@ select aff_test.refused($q$insert into public.voice_coach_usage_events(student_i
 select aff_test.refused($q$select public.aff_int_save_voice_exchange('00000000-0000-4000-8000-000000000001','Forex Instructor Mode','prompt','answer','topic','[]','typed',0)$q$,'42501','student cannot invoke privileged voice RPC');
 select aff_test.refused($q$select public.aff_int_save_chart_checklist('00000000-0000-4000-8000-000000000001','legacy.png','image/png',123,'00000000-0000-4000-8000-000000000001/legacy.png','TradingView',null,false,'Checklist','[]')$q$,'42501','student cannot invoke privileged chart RPC');
 select aff_test.refused($q$update public.chart_analyst_reports set overall_grade=100$q$,'42501','student cannot alter legacy grade');
+select aff_test.refused('truncate public.chart_analyst_usage_events','42501','student cannot truncate chart usage');
+select aff_test.refused($q$select nextval('public.chart_analyst_reports_id_seq')$q$,'42501','student cannot advance private chart sequence');
 select aff_test.refused($q$insert into public.chart_analyst_usage_events(student_id) values('00000000-0000-4000-8000-000000000001')$q$,'42501','student cannot forge chart usage');
 select aff_test.refused($q$select public.aff_int_publish_floor('Unauthorized','London','','','','')$q$,'42501','student cannot publish instructor update');
 insert into public.student_watchlists(student_id,student_name,student_email,watchlist,notes,daily_plan,updated_at)

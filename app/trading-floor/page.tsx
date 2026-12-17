@@ -148,7 +148,7 @@ export default function TradingFloorPage() {
       }
 
       const admin = await getClientAdminStatus();
-      const name = typeof user.user_metadata?.name === "string" ? user.user_metadata.name : user.email ?? "AFF Student";
+      const name = typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim() ? user.user_metadata.name.trim().slice(0, 80) : "AFF Student";
       setStudentId(user.id);
       setStudentEmail(user.email ?? "");
       setStudentName(name);

@@ -25,3 +25,6 @@
 
 ## Scope limitations
 No automated visual AI, real-time market feed, instructor completion workflow, real trading execution, paid API, new hosting service or certification changes. The historical score is not re-graded. Current chart storage verification checks ownership/existence, not actual chart pixels or content authenticity. Full build and database integration require an isolated environment.
+
+## AFF-INT-001A isolated validation
+The branch-only workflow uses a standard GitHub-hosted runner, a temporary PostgreSQL service, synthetic accounts, and loopback-only application settings; no production or staging credentials are supplied. It exercises real PostgreSQL role/policy behavior and transaction rollback using the checked-in candidate and historical chart/role migrations. It also runs the application build and existing regressions. This is not a hosted Supabase API, audio, or browser end-to-end test. No deployment is authorized. Community display names do not default to a student's email address.

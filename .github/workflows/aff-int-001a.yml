@@ -1,0 +1,71 @@
+name: AFF-INT-001A isolated validation
+on:
+  push:
+    branches:
+      - dev/aff-int-001-integrity
+permissions:
+  contents: read
+concurrency:
+  group: aff-int-001a-validation
+  cancel-in-progress: true
+jobs:
+  database:
+    name: Synthetic PostgreSQL integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: aff_int_sandbox
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aff_int_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: aff_int_sandbox
+      PGUSER: postgres
+      PGPASSWORD: local_fixture_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create synthetic baseline
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/sandbox-fixture.sql
+      - name: Apply candidate to ephemeral database
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/restore-candidate.sql
+      - name: Test RLS, privacy, legacy preservation and rollback
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/sandbox-integration-tests.sql
+
+  application:
+    name: Application build and regression checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: local-fixture-no-real-key
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      SUPABASE_SERVICE_ROLE_KEY: local-fixture-no-real-service-key
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Integrity-focused checks
+        run: node --experimental-strip-types scripts/aff-int-001-tests.mjs
+      - name: Existing chart visibility checks
+        run: npm run test:charts
+      - name: Existing role-access checks
+        run: npm run test:role-access
+      - name: Typecheck and build with loopback-only settings
+        run: npm run build

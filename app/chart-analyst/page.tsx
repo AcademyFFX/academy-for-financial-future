@@ -25,15 +25,15 @@ function buildSimplePdf(report: ChartReport) {
     "AFF AI Chart Analyst Report",
     `File: ${report.file_name}`,
     `Platform: ${report.platform}`,
-    `Overall Grade: ${report.overall_grade}%`,
+    "Overall Grade: Not assessed",
     `Risk Rating: ${report.risk_rating}`,
-    `Dr. Moricette Review Mode: ${report.dr_moricette_review_mode ? "Enabled" : "Disabled"}`,
+    `Instructor review requested: ${report.dr_moricette_review_mode ? "Yes" : "No"} (not completed)`,
     "",
-    report.summary,
+    report.analysis_status === "legacy_unverified" ? "Historical template report; chart not visually verified. Historical scores are not valid evidence." : report.summary,
     "",
     ...report.sections.flatMap((section) => [
       section.title,
-      `Grade: ${section.grade}`,
+      "Grade: Not assessed",
       `Finding: ${section.finding}`,
       `Action: ${section.action}`,
       ""
@@ -79,12 +79,12 @@ export default function ChartAnalystPage() {
   const [status, setStatus] = useState("Loading AFF AI Chart Analyst history...");
 
   const analytics = useMemo(() => {
-    const avg = reports.length ? Math.round(reports.reduce((total, report) => total + Number(report.overall_grade ?? 0), 0) / reports.length) : 0;
+
     return {
       reports: reports.length,
-      avg,
+      legacy: reports.filter((report) => report.analysis_status === "legacy_unverified").length,
       reviewMode: reports.filter((report) => report.dr_moricette_review_mode).length,
-      highRisk: reports.filter((report) => ["Elevated", "High"].includes(report.risk_rating)).length
+      checklists: reports.filter((report) => report.analysis_status === "checklist_only").length
     };
   }, [reports]);
   const activeAsset = useMemo(() => activeReport ? getChartAssetPresentation(activeReport) : null, [activeReport]);
@@ -152,8 +152,9 @@ export default function ChartAnalystPage() {
       return;
     }
 
+    if (selectedFile.size > 20 * 1024 * 1024) { setStatus("Chart files must be 20 MB or smaller."); return; }
     setAnalyzing(true);
-    setStatus("Uploading chart and preparing institutional analysis...");
+    setStatus("Uploading chart and preparing an educational review checklist...");
 
     try {
       const supabase = createClient();
@@ -194,8 +195,8 @@ export default function ChartAnalystPage() {
       setSelectedFile(null);
       setStudentNotes("");
       setStatus(signedAssetError
-        ? "Chart analysis generated and saved. The private chart preview is temporarily unavailable."
-        : "Chart analysis generated and saved.");
+        ? "Checklist saved. The private chart preview is temporarily unavailable."
+        : "Checklist saved. Visual assessment has not been performed.");
     } catch (error) {
       setStatus(getErrorMessage(error, "Unable to upload or analyze chart."));
     } finally {
@@ -218,8 +219,8 @@ export default function ChartAnalystPage() {
     <>
       <PageHeader
         eyebrow="AFF AI Chart Analyst"
-        title="Institutional chart review for Forex Anatomy, liquidity, structure, and risk."
-        text="Upload TradingView, MT4, MT5, PNG, JPG, or PDF chart evidence and generate structured analysis reports prepared for OpenAI Vision integration."
+        title="Chart evidence and educational review checklist."
+        text="Upload chart evidence and receive a structured self-review checklist. Automated visual interpretation and verified grading are not enabled."
       />
 
       <Section>
@@ -258,19 +259,19 @@ export default function ChartAnalystPage() {
 
               <label className="flex items-center gap-3 border border-gold-500/20 bg-navy-950 p-4 text-sm font-semibold text-ink/78">
                 <input className="h-4 w-4 accent-gold-500" type="checkbox" checked={reviewMode} onChange={(event) => setReviewMode(event.target.checked)} />
-                Dr. Moricette Review Mode
+                Request instructor review (not yet completed)
               </label>
 
               <button className="inline-flex items-center justify-center gap-2 bg-gold-500 px-5 py-3 font-bold text-navy-950 disabled:opacity-60" type="submit" disabled={analyzing}>
-                <Send size={18} /> Generate Chart Analysis
+                <Send size={18} /> Save Chart & Checklist
               </button>
             </form>
 
             <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <Metric icon={<FileText size={20} />} label="Reports" value={String(analytics.reports)} />
-              <Metric icon={<BarChart3 size={20} />} label="Average Grade" value={`${analytics.avg}%`} />
-              <Metric icon={<ShieldCheck size={20} />} label="Dr. Review" value={String(analytics.reviewMode)} />
-              <Metric icon={<Wand2 size={20} />} label="Elevated Risk" value={String(analytics.highRisk)} />
+              <Metric icon={<BarChart3 size={20} />} label="Verified Grade" value="Not assessed" />
+              <Metric icon={<ShieldCheck size={20} />} label="Review Requests" value={String(analytics.reviewMode)} />
+              <Metric icon={<Wand2 size={20} />} label="Legacy Unverified" value={String(analytics.legacy)} />
             </section>
 
             <section className="terminal-panel overflow-hidden">
@@ -306,7 +307,7 @@ export default function ChartAnalystPage() {
                 {reports.map((report) => (
                   <button key={report.id} className={`border px-4 py-3 text-left ${activeReport?.id === report.id ? "border-gold-400 bg-gold-500 text-navy-950" : "border-gold-500/24 bg-navy-950 text-ink/76"}`} type="button" onClick={() => setActiveReport(report)}>
                     <span className="block font-semibold">{report.file_name}</span>
-                    <span className={`mt-1 block text-xs ${activeReport?.id === report.id ? "text-navy-900" : "text-ink/54"}`}>{report.platform} | {report.overall_grade}% | {report.risk_rating}</span>
+                    <span className={`mt-1 block text-xs ${activeReport?.id === report.id ? "text-navy-900" : "text-ink/54"}`}>{report.platform} | {report.analysis_status === "legacy_unverified" ? "Legacy, unverified" : "Checklist only"}</span>
                     {isAdmin ? <span className={`mt-1 block text-[11px] ${activeReport?.id === report.id ? "text-navy-800" : "text-ink/46"}`}>Student: {report.student_id || "not recorded"}</span> : null}
                   </button>
                 ))}
@@ -316,8 +317,8 @@ export default function ChartAnalystPage() {
             {activeReport ? (
               <section className="terminal-panel overflow-hidden">
                 <div className="border-b border-gold-500/20 p-5">
-                  <h2 className="text-xl font-semibold text-white">Latest Analysis</h2>
-                  <p className="mt-2 text-sm text-ink/64">{activeReport.summary}</p>
+                  <h2 className="text-xl font-semibold text-white">Chart Review Checklist</h2>
+                  <p className="mt-2 text-sm text-ink/64">{activeReport.analysis_status === "legacy_unverified" ? "Legacy template report: the uploaded chart was not visually examined. Historical grades are withheld as unverified." : activeReport.summary}</p>
                   <button className="mt-4 inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-2 text-sm font-semibold text-gold-300" type="button" onClick={() => downloadReport(activeReport)}>
                     <Download size={16} /> Download PDF
                   </button>
@@ -344,7 +345,7 @@ export default function ChartAnalystPage() {
                     <div key={section.title} className="bg-navy-950 p-4">
                       <p className="text-xs uppercase tracking-[.18em] text-gold-300">{section.title}</p>
                       <p className="mt-2 text-sm leading-6 text-ink/72">{section.finding}</p>
-                      <p className="mt-2 text-sm font-semibold text-white">{section.grade}</p>
+                      <p className="mt-2 text-sm font-semibold text-white">Not assessed</p>
                     </div>
                   ))}
                 </div>
@@ -357,7 +358,7 @@ export default function ChartAnalystPage() {
                 <h2 className="text-xl font-semibold text-white">Vision Architecture</h2>
               </div>
               <p className="mt-3 text-sm leading-7 text-ink/70">
-                Uploads are saved to Supabase Storage and analyzed through `/api/chart-analyst`. The route stores structured JSON reports today and is prepared for OpenAI Vision chart interpretation once credentials are configured.
+                Uploads remain private. Current reports provide educational guidance only; visual analysis and validated scoring require a separate approved implementation.
               </p>
             </section>
           </aside>

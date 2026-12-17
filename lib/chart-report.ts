@@ -12,13 +12,14 @@ export type ChartReport = {
   dr_moricette_review_mode: boolean;
   student_notes: string | null;
   summary: string;
-  overall_grade: number;
+  overall_grade: number | null;
+  analysis_status: "legacy_unverified" | "checklist_only";
   risk_rating: string;
   sections: ChartAnalystSection[];
   created_at: string;
 };
 
-const validGrades = new Set(["Developing", "Competent", "Professional", "Institutional"]);
+const validGrades = new Set(["Developing", "Competent", "Professional", "Institutional", "Not assessed"]);
 
 function text(value: unknown, fallback = "") {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -73,7 +74,6 @@ export function normalizeChartReport(value: unknown, authorizedAssetUrl: string 
   if (id === "" || !fileName) return null;
 
   const parsedSize = Number(row.file_size ?? 0);
-  const parsedGrade = Number(row.overall_grade ?? 0);
   return {
     id,
     student_id: text(row.student_id),
@@ -81,13 +81,15 @@ export function normalizeChartReport(value: unknown, authorizedAssetUrl: string 
     file_type: text(row.file_type),
     file_size: Number.isFinite(parsedSize) ? parsedSize : 0,
     storage_path: text(row.storage_path),
-    public_url: safeWebUrl(authorizedAssetUrl) || safeWebUrl(row.public_url),
+    public_url: safeWebUrl(authorizedAssetUrl),
     platform: text(row.platform, "Chart"),
     dr_moricette_review_mode: row.dr_moricette_review_mode === true || row.dr_moricette_review_mode === "true",
     student_notes: text(row.student_notes) || null,
     summary: text(row.summary, "No analysis summary was recorded."),
-    overall_grade: Number.isFinite(parsedGrade) ? parsedGrade : 0,
-    risk_rating: text(row.risk_rating, "Not rated"),
+    // Historical numbers are preserved in the database, not presented as validated grades.
+    overall_grade: null,
+    analysis_status: row.analysis_status === "checklist_only" ? "checklist_only" : "legacy_unverified",
+    risk_rating: "Not assessed",
     sections: normalizeChartSections(row.sections),
     created_at: text(row.created_at)
   };

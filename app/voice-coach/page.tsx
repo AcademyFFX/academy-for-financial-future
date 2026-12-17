@@ -61,7 +61,8 @@ const promptStarters = [
 export default function VoiceCoachPage() {
   const router = useRouter();
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const transcriptBeforeCaptureRef = useRef("");
+  const microphoneUsedRef = useRef(false);
   const recordingStartedAtRef = useRef<number | null>(null);
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
   const [mode, setMode] = useState<VoiceCoachMode>("Forex Instructor Mode");
@@ -105,11 +106,11 @@ export default function VoiceCoachPage() {
         .from("voice_coach_conversations")
         .select("*")
         .eq("student_id", user.id)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
         .limit(120);
 
       if (error) throw error;
-      setMessages((data ?? []) as VoiceMessage[]);
+      setMessages(((data ?? []) as VoiceMessage[]).slice().reverse());
       setStatus("AFF AI Voice Coach ready.");
     } catch (error) {
       setStatus(getErrorMessage(error, "Run the Voice Coach migration to enable conversation history."));
@@ -119,13 +120,12 @@ export default function VoiceCoachPage() {
   }, [router]);
 
   useEffect(() => {
-    setMicSupported(typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia));
+    setMicSupported(typeof window !== "undefined" && Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition));
     setSpeechSupported(typeof window !== "undefined" && ("speechSynthesis" in window));
     loadHistory();
 
     return () => {
       recognitionRef.current?.stop();
-      mediaRecorderRef.current?.stop();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -134,60 +134,56 @@ export default function VoiceCoachPage() {
 
   async function startRecording() {
     if (!micSupported) {
-      setStatus("Microphone recording is not supported in this browser.");
+      setStatus("Browser speech recognition unavailable. Type your question instead.");
       return;
     }
 
+    const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+    if (!Recognition) { setStatus("Browser transcription unavailable. Type your question instead."); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
+      const recognition = new Recognition();
+      transcriptBeforeCaptureRef.current = transcript.trim();
+      microphoneUsedRef.current = false;
+      setLastDuration(0);
       recordingStartedAtRef.current = Date.now();
-      recorder.start();
-      recorder.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop());
-        recordingStartedAtRef.current = null;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = "en-US";
+      recognition.onresult = (event) => {
+        const finalParts: string[] = [];
+        const interimParts: string[] = [];
+        for (let index = 0; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          (result.isFinal ? finalParts : interimParts).push(result[0].transcript.trim());
+        }
+        if (finalParts.length) {
+          microphoneUsedRef.current = true;
+          setTranscript([transcriptBeforeCaptureRef.current, ...finalParts].filter(Boolean).join(" "));
+        }
+        setInterimTranscript(interimParts.join(" "));
       };
-
-      const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-      if (Recognition) {
-        const recognition = new Recognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = "en-US";
-        recognition.onresult = (event) => {
-          let finalText = "";
-          let interimText = "";
-          for (let index = 0; index < event.results.length; index += 1) {
-            const result = event.results[index];
-            if (result.isFinal) finalText += result[0].transcript;
-            else interimText += result[0].transcript;
-          }
-          if (finalText.trim()) {
-            setTranscript((current) => `${current} ${finalText}`.trim());
-          }
-          setInterimTranscript(interimText);
-        };
-        recognition.onend = () => setInterimTranscript("");
-        recognitionRef.current = recognition;
-        recognition.start();
-      }
-
+      recognition.onend = () => {
+        const startedAt = recordingStartedAtRef.current;
+        setLastDuration(microphoneUsedRef.current && startedAt ? Math.min(900, Math.round((Date.now() - startedAt) / 1000)) : 0);
+        recordingStartedAtRef.current = null;
+        setRecording(false);
+        setInterimTranscript("");
+        setStatus("Transcription ended. Review your text before sending.");
+      };
+      recognitionRef.current = recognition;
+      recognition.start();
       setRecording(true);
-      setStatus(Recognition ? "Recording and transcribing..." : "Recording audio. Type the transcript before sending if browser transcription is unavailable.");
+      setStatus("Browser speech recognition active. Your browser may process speech via its provider; AFF saves text only.");
     } catch (error) {
-      setStatus(getErrorMessage(error, "Unable to start microphone recording."));
+      recordingStartedAtRef.current = null;
+      setRecording(false);
+      setStatus(getErrorMessage(error, "Unable to start speech recognition. Type your question instead."));
     }
   }
 
   function stopRecording() {
     recognitionRef.current?.stop();
-    mediaRecorderRef.current?.stop();
-    const duration = recordingStartedAtRef.current ? Math.round((Date.now() - recordingStartedAtRef.current) / 1000) : 0;
-    setLastDuration(duration);
-    setRecording(false);
-    setInterimTranscript("");
-    setStatus("Recording stopped. Review the transcript, then send it to the Voice Coach.");
+    setStatus("Finishing transcription...");
   }
 
   function speak(text: string) {
@@ -206,11 +202,14 @@ export default function VoiceCoachPage() {
   async function sendPrompt(event?: React.FormEvent<HTMLFormElement>, override?: string) {
     event?.preventDefault();
     const prompt = (override ?? transcript).trim();
-    if (!prompt) {
-      setStatus("Speak or type a question before sending.");
+    if (recording || sending) return;
+    if (!prompt || prompt.length > 4000) {
+      setStatus("Speak or type a question of up to 4,000 characters.");
       return;
     }
 
+    const selectedSource = !override && microphoneUsedRef.current ? "microphone" : "typed";
+    const duration = selectedSource === "microphone" ? lastDuration : 0;
     setSending(true);
     setStatus("AFF AI Voice Coach is preparing a spoken response...");
     setTranscript("");
@@ -221,11 +220,10 @@ export default function VoiceCoachPage() {
       coach_mode: mode,
       role: "student",
       transcript: prompt,
-      audio_duration_seconds: lastDuration,
-      source: override ? "typed" : "microphone",
+      audio_duration_seconds: duration,
+      source: selectedSource,
       created_at: new Date().toISOString()
     };
-    setMessages((current) => [...current, studentMessage]);
 
     try {
       const response = await fetch("/api/voice-coach", {
@@ -234,8 +232,8 @@ export default function VoiceCoachPage() {
         body: JSON.stringify({
           transcript: prompt,
           mode,
-          durationSeconds: lastDuration,
-          source: override ? "typed" : "microphone"
+          durationSeconds: duration,
+          source: selectedSource
         })
       });
       const payload = await response.json();
@@ -251,14 +249,16 @@ export default function VoiceCoachPage() {
         source: "tts",
         created_at: new Date().toISOString()
       };
-      setMessages((current) => [...current, assistantMessage]);
+      setMessages((current) => [...current, studentMessage, assistantMessage]);
       setStatus("Voice response generated and saved.");
       speak(payload.answer);
     } catch (error) {
+      setTranscript(prompt);
       setStatus(getErrorMessage(error, "Unable to answer Voice Coach prompt."));
     } finally {
       setSending(false);
       setLastDuration(0);
+      microphoneUsedRef.current = false;
     }
   }
 
@@ -269,7 +269,7 @@ export default function VoiceCoachPage() {
       <PageHeader
         eyebrow="AFF AI Voice Coach"
         title="Speak with the Academy coaching system."
-        text="Practice Forex Anatomy, institutional trading logic, civic leadership, career readiness, and certification preparation with microphone recording, spoken responses, saved history, and usage analytics."
+        text="Practice Forex Anatomy, institutional trading logic, civic leadership, career readiness, and certification preparation using browser transcription, spoken responses and saved text history. Responses use educational rules and curriculum context; audio is not stored by AFF."
       />
 
       <Section>

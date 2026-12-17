@@ -34,13 +34,13 @@ assert.ok(report, "a valid production report must normalize");
 assert.equal(report.sections.length, 1, "jsonb returned as a JSON string must still expose its analysis sections");
 assert.equal(report.sections[0].title, "Market Structure");
 assert.deepEqual(chartReportModule.getChartAssetPresentation(report), {
-  kind: "image",
-  url: validRow.public_url,
+  kind: "missing",
+  url: null,
   label: "eurusd.png"
-}, "a valid chart image must produce a renderable image presentation");
+}, "a legacy public URL must not be rendered without authorization");
 
 const recovered = chartReportModule.normalizeChartReport({ ...validRow, id: 18, public_url: null }, "https://project.supabase.co/recovered.png");
-assert.equal(recovered.public_url, "https://project.supabase.co/recovered.png", "legacy reports must recover their public URL from storage_path");
+assert.equal(recovered.public_url, "https://project.supabase.co/recovered.png", "legacy reports must recover an authorized URL from storage_path");
 assert.equal(chartReportModule.getChartAssetPresentation(recovered).kind, "image");
 const privateAsset = chartReportModule.normalizeChartReport(validRow, "https://project.supabase.co/storage/v1/object/sign/chart-analyst-uploads/student-1/eurusd.png?token=signed");
 assert.match(privateAsset.public_url, /\/object\/sign\//, "an authorized signed URL must replace a legacy public URL");
@@ -48,7 +48,7 @@ assert.match(privateAsset.public_url, /\/object\/sign\//, "an authorized signed 
 const malformed = chartReportModule.normalizeChartReport({ ...validRow, id: 19, sections: "not-json" });
 assert.deepEqual(malformed.sections, [], "malformed legacy sections must not crash the chart page");
 assert.equal(chartReportModule.normalizeChartReport({ ...validRow, id: 20, public_url: "javascript:alert(1)" }).public_url, null, "unsafe chart URLs must not be rendered");
-assert.equal(chartReportModule.getChartAssetPresentation(chartReportModule.normalizeChartReport({ ...validRow, id: 21, file_name: "packet.pdf", file_type: "application/pdf" })).kind, "document", "valid PDF chart packets must remain accessible");
+assert.equal(chartReportModule.getChartAssetPresentation(chartReportModule.normalizeChartReport({ ...validRow, id: 21, file_name: "packet.pdf", file_type: "application/pdf" }, "https://project.supabase.co/storage/v1/object/sign/chart-analyst-uploads/student-1/packet.pdf?token=signed")).kind, "document", "valid PDF chart packets must remain accessible");
 
 const chartPage = read("app/chart-analyst/page.tsx");
 const aiCenter = read("app/ai-center/page.tsx");

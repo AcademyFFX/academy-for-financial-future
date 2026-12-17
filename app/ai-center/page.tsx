@@ -23,7 +23,7 @@ const modules = [
     title: "AI Chart Analyst",
     href: "/chart-analyst",
     icon: BarChart3,
-    body: "Upload chart screenshots and receive trend, support, resistance, liquidity, entry, and risk/reward analysis.",
+    body: "Upload private chart evidence and receive a structured educational checklist; verified image analysis is not yet enabled.",
     actions: ["Trend analysis", "Support and resistance", "Liquidity zones", "Entry ideas", "Risk/reward calculations"]
   },
   {
@@ -176,7 +176,7 @@ export default function AICenterPage() {
     const passed = attempts.filter((row) => value(row, ["result", "pass_fail", "status"]).toLowerCase() === "pass" || numberValue(row, ["score"]) >= 80).length;
     const present = attendance.filter((row) => value(row, ["attendance_status", "status"]).toLowerCase() === "present").length;
     const attendanceRate = percent(present, attendance.length);
-    const chartAvg = chartReports.length ? Math.round(chartReports.reduce((total, row) => total + numberValue(row, ["overall_grade"]), 0) / chartReports.length) : 0;
+    const chartAvg = 0; // No verified visual grades exist in this release.
     const weakness = chartAvg && chartAvg < 80 ? "Chart risk/reward discipline" : passed === 0 ? "Certification readiness" : aiInteractions < 3 ? "AI practice consistency" : "Advanced institutional refinement";
     return {
       aiInteractions,
@@ -222,7 +222,7 @@ export default function AICenterPage() {
           <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <Metric icon={<Brain size={22} />} label="AI Interactions" value={String(studentInsights.aiInteractions)} />
             <Metric icon={<ShieldCheck size={22} />} label="Exams Passed" value={String(studentInsights.passed)} />
-            <Metric icon={<BarChart3 size={22} />} label="Chart Grade Avg" value={studentInsights.chartAvg ? `${studentInsights.chartAvg}%` : "Pending"} />
+            <Metric icon={<BarChart3 size={22} />} label="Verified Chart Grade" value={studentInsights.chartAvg ? `${studentInsights.chartAvg}%` : "Pending"} />
             <Metric icon={<Lightbulb size={22} />} label="Attendance Pattern" value={`${studentInsights.attendanceRate}%`} />
           </section>
 
@@ -287,7 +287,7 @@ export default function AICenterPage() {
               <Upload className="text-gold-300" size={22} />
               <h2 className="text-xl font-semibold text-white">AI Chart Analyst Intake</h2>
             </div>
-            <p className="mt-3 leading-7 text-ink/70">Upload TradingView, MT4, MT5, PNG, JPG, or PDF screenshots inside the dedicated AI Chart Analyst. The center tracks trend analysis, support and resistance, liquidity zones, entry ideas, and risk/reward calculations from your saved reports.</p>
+            <p className="mt-3 leading-7 text-ink/70">Upload TradingView, MT4, MT5, PNG, JPG, or PDF screenshots inside the dedicated AI Chart Analyst. Saved reports are educational checklists or legacy unverified records; no verified visual grades or risk assessments are calculated.</p>
             <Link href="/chart-analyst" className="mt-5 inline-flex items-center justify-center gap-2 bg-gold-500 px-5 py-3 font-bold text-navy-950">
               <BarChart3 size={18} /> Open Chart Analyst
             </Link>

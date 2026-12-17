@@ -1,62 +1,44 @@
 import { NextResponse } from "next/server";
 import { analyzeChartSubmission } from "@/lib/chart-analyst";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 
 export async function POST(request: Request) {
   try {
-    const { fileName, fileType, fileSize, storagePath, platform, studentNotes, drMoricetteReviewMode } = await request.json();
-    const safeFileName = String(fileName ?? "").trim();
-    const safePlatform = String(platform ?? "TradingView").trim();
-
-    if (!safeFileName || !storagePath) {
-      return NextResponse.json({ error: "Upload a chart screenshot or PDF before requesting analysis." }, { status: 400 });
-    }
-
     const supabase = createSupabaseServerClient();
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
-    if (!user) {
-      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    const { fileName, fileType, fileSize, storagePath, platform, studentNotes, drMoricetteReviewMode } = await request.json();
+    const safeFileName = typeof fileName === "string" ? fileName.trim() : "";
+    const path = typeof storagePath === "string" ? storagePath : "";
+    const size = Number(fileSize);
+    const safePlatform = typeof platform === "string" ? platform.trim() : "TradingView";
+    const notes = typeof studentNotes === "string" ? studentNotes.trim() : "";
+    if (!safeFileName || safeFileName.length > 255 || !/\.(png|jpe?g|pdf)$/i.test(safeFileName)
+      || !path.startsWith(user.id + "/") || !/^[a-zA-Z0-9._-]+$/.test(path.slice(user.id.length + 1))
+      || !Number.isSafeInteger(size) || size < 1 || size > 20 * 1024 * 1024 || notes.length > 8000
+      || !["TradingView", "MT4", "MT5", "PNG/JPG Chart", "PDF Chart Packet"].includes(safePlatform)) {
+      return NextResponse.json({ error: "Invalid chart submission." }, { status: 400 });
     }
 
-    const analysis = analyzeChartSubmission({
-      fileName: safeFileName,
-      platform: safePlatform,
-      studentNotes,
-      drMoricetteReviewMode
+    // Confirm the authenticated student can access their uploaded private file.
+    const { data: asset, error: assetError } = await supabase.storage.from("chart-analyst-uploads").createSignedUrl(path, 60);
+    if (assetError || !asset?.signedUrl) return NextResponse.json({ error: "Private chart upload could not be verified." }, { status: 400 });
+
+    const reviewRequested = drMoricetteReviewMode === true;
+    const analysis = analyzeChartSubmission({ fileName: safeFileName, platform: safePlatform, studentNotes: notes, drMoricetteReviewMode: reviewRequested });
+    const server = createSupabaseAdminClient();
+    const { data, error } = await server.rpc("aff_int_save_chart_checklist", {
+      p_student: user.id, p_file_name: safeFileName, p_file_type: String(fileType ?? "").slice(0, 100),
+      p_file_size: size, p_path: path, p_platform: safePlatform, p_notes: notes || null,
+      p_review_requested: reviewRequested, p_summary: analysis.summary, p_sections: analysis.sections
     });
-
-    const { data, error } = await supabase.from("chart_analyst_reports").insert({
-      student_id: user.id,
-      file_name: safeFileName,
-      file_type: String(fileType ?? ""),
-      file_size: Number(fileSize) || 0,
-      storage_path: String(storagePath),
-      public_url: null,
-      platform: safePlatform,
-      dr_moricette_review_mode: Boolean(drMoricetteReviewMode),
-      student_notes: String(studentNotes ?? "").trim() || null,
-      summary: analysis.summary,
-      overall_grade: analysis.overallGrade,
-      risk_rating: analysis.riskRating,
-      sections: analysis.sections
-    }).select("*").single();
-
-    if (error) throw error;
-
-    await supabase.from("chart_analyst_usage_events").insert({
-      student_id: user.id,
-      platform: safePlatform,
-      file_type: String(fileType ?? ""),
-      review_mode: Boolean(drMoricetteReviewMode),
-      report_id: data.id
-    });
-
-    return NextResponse.json({ report: data, analysis });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to analyze chart submission.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (error || !data) return NextResponse.json({ error: "Checklist could not be saved. No successful assessment was recorded." }, { status: 503 });
+    const report = Array.isArray(data) ? data[0] : data;
+    if (!report) return NextResponse.json({ error: "Checklist receipt is unavailable." }, { status: 503 });
+    return NextResponse.json({ report, analysis });
+  } catch {
+    return NextResponse.json({ error: "Unable to save chart checklist." }, { status: 500 });
   }
 }

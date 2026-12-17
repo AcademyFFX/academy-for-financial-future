@@ -571,7 +571,7 @@ export default function ExecutiveCommandCenterPage() {
       ...civicJournals.map((row) => ({ type: "Leadership Journal", label: value(row, ["journal_title"], "Civic journal submitted"), date: value(row, ["created_at"]) })),
       ...civicExams.map((row) => ({ type: "Civic Exam", label: `${value(row, ["exam_title"], "Leadership exam")} - ${value(row, ["result"], "In Progress")}`, date: value(row, ["submitted_at"]) })),
       ...voiceCoachUsage.map((row) => ({ type: "Voice Coach", label: value(row, ["coach_mode"], "Voice coaching session"), date: value(row, ["created_at"]) })),
-      ...chartAnalystReports.map((row) => ({ type: "Chart Analyst", label: `${value(row, ["platform"], "Chart")} - ${numberValue(row, ["overall_grade"])}%`, date: value(row, ["created_at"]) })),
+      ...chartAnalystReports.map((row) => ({ type: "Chart Analyst", label: `${value(row, ["platform"], "Chart")} - ${row.analysis_status === "checklist_only" ? "Checklist only" : "Legacy unverified"}`, date: value(row, ["created_at"]) })),
       ...tradingFloorTradeIdeas.map((row) => ({ type: "Trading Floor", label: `${value(row, ["pair"], "Idea")} ${value(row, ["direction"], "")}`, date: value(row, ["created_at"]) })),
       ...universityTranscripts.map((row) => ({ type: "University Transcript", label: value(row, ["course_title"], "Academic record"), date: value(row, ["created_at", "completed_at"]) })),
       ...globalRecruitment.map((row) => ({ type: "Global Recruitment", label: `${value(row, ["country"], "International")} - ${value(row, ["program_interest"], "AFF Program")}`, date: value(row, ["created_at"]) })),
@@ -668,7 +668,6 @@ export default function ExecutiveCommandCenterPage() {
       voiceCoachSeconds: voiceCoachUsage.reduce((total, row) => total + numberValue(row, ["audio_duration_seconds"]), 0),
       chartAnalystReports: chartAnalystReports.length,
       chartAnalystUsage: chartAnalystUsage.length,
-      chartAnalystAverage: chartAnalystReports.length ? Math.round(chartAnalystReports.reduce((total, row) => total + numberValue(row, ["overall_grade"]), 0) / chartAnalystReports.length) : 0,
       chartAnalystReviewMode: chartAnalystReports.filter((row) => value(row, ["dr_moricette_review_mode"]) === "true").length,
       tradingFloorSessions: tradingFloorSessions.length + liveTradingRooms.length,
       tradingFloorMessages: tradingFloorMessages.length,
@@ -678,7 +677,6 @@ export default function ExecutiveCommandCenterPage() {
       tradingFloorBiasReports: dailyBiasReports.length,
       tradingFloorLeaderboard: leaderboardScores.length,
       tradingFloorActiveTraders: uniqueCount([...tradingFloorMessages, ...tradingFloorTradeIdeas, ...studentWatchlists], ["student_id"]),
-      tradingFloorAIInteractions: voiceCoachUsage.length + chartAnalystUsage.length,
       tradingFloorSessionAttendance: tradingFloorMessages.length + studentWatchlists.length,
       tradingFloorSimulatorActivity: simulatorAttempts.length + simulatorAccounts.length,
       universityColleges: universityColleges.length,
@@ -964,9 +962,9 @@ export default function ExecutiveCommandCenterPage() {
             <ExecutiveTile icon={<CircleDollarSign size={20} />} label="Endowment Fund" value={money(analytics.endowmentValue)} detail={`${analytics.endowmentDonors} donors, ${money(analytics.scholarshipFunds)} scholarships`} />
             <ExecutiveTile icon={<Award size={20} />} label="Foundation Impact" value={`${analytics.foundationBeneficiaries}`} detail={`${analytics.foundationPrograms} programs, ${money(analytics.foundationGrants)} grants`} />
             <ExecutiveTile icon={<ShieldCheck size={20} />} label="Civic Leadership" value={`${analytics.civicPrograms}`} detail={`${analytics.civicServiceHours} service hours, ${analytics.civicCertifications} ethics certifications`} />
-            <ExecutiveTile icon={<Mic size={20} />} label="AI Voice Coach" value={`${analytics.voiceCoachExchanges}`} detail={`${analytics.voiceCoachMessages} messages, ${analytics.voiceCoachSeconds} recorded seconds`} />
-            <ExecutiveTile icon={<BarChart3 size={20} />} label="AI Chart Analyst" value={isUnavailable("chart_analyst_reports") ? "Unavailable" : `${analytics.chartAnalystReports}`} detail={isUnavailable("chart_analyst_reports", "chart_analyst_usage_events") ? "Chart Analyst source unavailable" : `${analytics.chartAnalystAverage}% avg grade, ${analytics.chartAnalystReviewMode} Dr. reviews`} />
-            <ExecutiveTile icon={<ChartCandlestick size={20} />} label="Virtual Trading Floor" value={`${analytics.tradingFloorActiveTraders}`} detail={`${analytics.tradingFloorTradeIdeas} ideas, ${analytics.tradingFloorAIInteractions} AI interactions`} />
+            <ExecutiveTile icon={<Mic size={20} />} label="AI Voice Coach" value={isUnavailable("voice_coach_conversations", "voice_coach_usage_events") ? "Unavailable" : `${analytics.voiceCoachExchanges}`} detail={isUnavailable("voice_coach_conversations", "voice_coach_usage_events") ? "Voice Coach source unavailable" : `${analytics.voiceCoachMessages} messages, ${analytics.voiceCoachSeconds} transcription seconds`} />
+            <ExecutiveTile icon={<BarChart3 size={20} />} label="AI Chart Analyst" value={isUnavailable("chart_analyst_reports") ? "Unavailable" : `${analytics.chartAnalystReports}`} detail={isUnavailable("chart_analyst_reports", "chart_analyst_usage_events") ? "Chart Analyst source unavailable" : `No verified grade; ${analytics.chartAnalystReviewMode} review requests`} />
+            <ExecutiveTile icon={<ChartCandlestick size={20} />} label="Virtual Trading Floor" value={isUnavailable("trading_floor_messages", "trade_ideas", "student_watchlists") ? "Unavailable" : `${analytics.tradingFloorActiveTraders}`} detail={isUnavailable("trading_floor_messages", "trade_ideas", "student_watchlists") ? "Trading Floor source unavailable" : `${analytics.tradingFloorTradeIdeas} ideas, ${analytics.tradingFloorMessages} messages`} />
             <ExecutiveTile icon={<GraduationCap size={20} />} label="Global University" value={`${analytics.universityColleges}`} detail={`${analytics.universityDegrees} degrees, ${analytics.universityTranscripts} transcripts`} />
             <ExecutiveTile icon={<TrendingUp size={20} />} label="Global Network" value={`${analytics.globalCampuses}`} detail={`${analytics.globalCountryDirectors} country directors, ${analytics.globalEnrollment} students`} />
             <ExecutiveTile icon={<Network size={20} />} label="AFF OS" value={`${analytics.affIdentities}`} detail={`${analytics.affPassports} passports, ${analytics.affAchievements} achievements`} />

@@ -1,14 +1,14 @@
 export type ChartAnalystSection = {
   title: string;
   finding: string;
-  grade: "Developing" | "Competent" | "Professional" | "Institutional";
+  grade: "Developing" | "Competent" | "Professional" | "Institutional" | "Not assessed";
   action: string;
 };
 
 export type ChartAnalysisResult = {
   summary: string;
-  overallGrade: number;
-  riskRating: "Low" | "Moderate" | "Elevated" | "High";
+  overallGrade: null;
+  riskRating: "Not assessed";
   sections: ChartAnalystSection[];
 };
 
@@ -68,40 +68,23 @@ const sectionGuidance: Record<string, { finding: string; action: string }> = {
   }
 };
 
-function gradeFor(index: number, reviewMode: boolean) {
-  if (reviewMode && index % 3 === 0) return "Institutional" as const;
-  if (index % 3 === 0) return "Professional" as const;
-  if (index % 3 === 1) return "Competent" as const;
-  return "Developing" as const;
-}
-
 export function analyzeChartSubmission(input: {
   fileName: string;
   platform: string;
   studentNotes?: string;
   drMoricetteReviewMode?: boolean;
 }): ChartAnalysisResult {
-  const reviewMode = Boolean(input.drMoricetteReviewMode);
-  const note = input.studentNotes?.trim();
-  const sections = chartAnalysisSections.map((title, index) => {
-    const guidance = sectionGuidance[title];
-    return {
-      title,
-      finding: reviewMode
-        ? `Dr. Moricette Review Mode: ${guidance.finding}`
-        : guidance.finding,
-      grade: gradeFor(index, reviewMode),
-      action: guidance.action
-    };
-  });
-
-  const overallGrade = reviewMode ? 91 : 84;
-  const riskRating = note?.toLowerCase().includes("news") || note?.toLowerCase().includes("nfp") ? "Elevated" : "Moderate";
-
+  const sections: ChartAnalystSection[] = chartAnalysisSections.map((title) => ({
+    title,
+    finding: sectionGuidance[title].finding,
+    grade: "Not assessed",
+    action: sectionGuidance[title].action
+  }));
   return {
-    summary: `AFF AI Chart Analyst reviewed ${input.fileName} as a ${input.platform} submission. The report maps the chart into institutional structure, liquidity, imbalance, order block, risk, and Forex Anatomy concepts.${note ? ` Student context: ${note}` : ""}`,
-    overallGrade,
-    riskRating,
+    summary: "Submission received. This educational checklist is general guidance, not analysis of the image or PDF. Visual evidence has not been examined; no grade or risk assessment has been assigned." +
+      (input.drMoricetteReviewMode ? " Instructor review requested; no instructor review has been completed." : ""),
+    overallGrade: null,
+    riskRating: "Not assessed",
     sections
   };
 }

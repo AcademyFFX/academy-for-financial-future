@@ -45,14 +45,6 @@ export const voiceCoachModes: Array<{
   }
 ];
 
-const modePrefixes: Record<VoiceCoachMode, string> = {
-  "Dr. Moricette Mode": "As Dr. Moricette Mode, respond with executive academy discipline and a professional leadership tone.",
-  "Forex Instructor Mode": "As Forex Instructor Mode, teach the concept clearly using AFF curriculum language.",
-  "Institutional Trader Mode": "As Institutional Trader Mode, explain the market through liquidity, order flow, sessions, and execution risk.",
-  "Civic Leadership Mode": "As Civic Leadership Mode, connect the answer to moral responsibility, ethics, service, and civic formation.",
-  "Career Coach Mode": "As Career Coach Mode, connect the answer to professional readiness, credentials, interviews, and career growth."
-};
-
 function modeFallback(question: string, mode: VoiceCoachMode, progressContext?: string): CoachAnswer {
   const progress = progressContext ? `\n\nProgress-aware guidance: ${progressContext}` : "";
 
@@ -83,6 +75,6 @@ export function answerVoiceCoachQuestion(question: string, mode: VoiceCoachMode,
   return {
     ...forexAnswer,
     mode,
-    answer: `${modePrefixes[mode]}\n\n${forexAnswer.answer}`
+    answer: forexAnswer.answer
   };
 }

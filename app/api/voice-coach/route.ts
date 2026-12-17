@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { courseCatalog } from "@/lib/course-catalog";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { answerVoiceCoachQuestion, voiceCoachModes, type VoiceCoachMode } from "@/lib/voice-coach";
 
 type ProgressRow = {
@@ -39,8 +40,8 @@ export async function POST(request: Request) {
     const prompt = String(transcript ?? "").trim();
     const selectedMode = isVoiceCoachMode(String(mode ?? "")) ? mode as VoiceCoachMode : "Forex Instructor Mode";
 
-    if (!prompt) {
-      return NextResponse.json({ error: "Speak or type a question for the AFF AI Voice Coach." }, { status: 400 });
+    if (!prompt || prompt.length > 4000) {
+      return NextResponse.json({ error: "Speak or type a question (up to 4,000 characters)." }, { status: 400 });
     }
 
     const supabase = createSupabaseServerClient();
@@ -64,38 +65,18 @@ export async function POST(request: Request) {
     const coachAnswer = answerVoiceCoachQuestion(prompt, selectedMode, progressContext, extraKnowledge);
     const responseText = coachAnswer.answer;
 
-    await supabase.from("voice_coach_conversations").insert([
-      {
-        student_id: user.id,
-        coach_mode: selectedMode,
-        role: "student",
-        transcript: prompt,
-        audio_duration_seconds: Number(durationSeconds) || null,
-        source: source === "typed" ? "typed" : "microphone"
-      },
-      {
-        student_id: user.id,
-        coach_mode: selectedMode,
-        role: "assistant",
-        transcript: responseText,
-        topic: coachAnswer.topic,
-        recommendations: coachAnswer.recommendations,
-        source: "tts"
-      }
-    ]);
-
-    await supabase.from("voice_coach_usage_events").insert({
-      student_id: user.id,
-      coach_mode: selectedMode,
-      event_type: "voice_exchange",
-      prompt_characters: prompt.length,
-      response_characters: responseText.length,
-      audio_duration_seconds: Number(durationSeconds) || 0
+    const selectedSource = source === "microphone" ? "microphone" : "typed";
+    const seconds = selectedSource === "microphone" ? Math.min(900, Math.max(0, Math.round(Number(durationSeconds) || 0))) : 0;
+    const server = createSupabaseAdminClient();
+    const { error: saveError } = await server.rpc("aff_int_save_voice_exchange", {
+      p_student: user.id, p_mode: selectedMode, p_prompt: prompt, p_answer: responseText,
+      p_topic: coachAnswer.topic, p_recommendations: coachAnswer.recommendations,
+      p_source: selectedSource, p_seconds: seconds
     });
+    if (saveError) return NextResponse.json({ error: "Voice exchange could not be saved. Please try again when service is available." }, { status: 503 });
 
     return NextResponse.json(coachAnswer);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to answer AFF AI Voice Coach prompt.";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Unable to answer AFF AI Voice Coach prompt." }, { status: 500 });
   }
 }

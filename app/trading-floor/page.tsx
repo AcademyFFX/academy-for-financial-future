@@ -29,15 +29,7 @@ import { createClient } from "@/lib/supabase";
 
 type DbRow = Record<string, unknown>;
 
-const marketWall = [
-  { symbol: "EURUSD", status: "Bullish", note: "London continuation above prior liquidity" },
-  { symbol: "GBPUSD", status: "Neutral", note: "Waiting for New York confirmation" },
-  { symbol: "USDJPY", status: "Bearish", note: "Yield sensitivity and resistance rejection" },
-  { symbol: "AUDUSD", status: "Neutral", note: "Range-bound during Asia handoff" },
-  { symbol: "GOLD", status: "Bullish", note: "Liquidity resting above intraday highs" },
-  { symbol: "NASDAQ", status: "Neutral", note: "FOMC-sensitive risk market" },
-  { symbol: "DXY", status: "Bearish", note: "Dollar index below session midpoint" }
-];
+const marketWall = ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "GOLD", "NASDAQ", "DXY"];
 
 const economicEvents = [
   { title: "CPI", priority: "High", note: "Inflation volatility and USD repricing" },
@@ -132,8 +124,9 @@ export default function TradingFloorPage() {
   const [deskForm, setDeskForm] = useState(initialDesk);
   const [tables, setTables] = useState<Record<string, DbRow[]>>({});
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const [message, setMessage] = useState("Loading AFF Virtual Trading Floor...");
-  const [clock, setClock] = useState(() => nextSessionInfo());
+  const [clock] = useState(() => nextSessionInfo());
 
   function getErrorMessage(error: unknown, fallback: string) {
     if (error instanceof Error) return error.message;
@@ -187,9 +180,11 @@ export default function TradingFloorPage() {
         supabase.from("chart_analyst_usage_events").select("*").limit(200)
       ]);
 
-      if (sessionsResult.error) throw sessionsResult.error;
-      if (messagesResult.error) throw messagesResult.error;
-      if (ideasResult.error) throw ideasResult.error;
+      const sources = { sessions: sessionsResult, messages: messagesResult, ideas: ideasResult, commentary: commentaryResult,
+        watchlists: watchlistResult, bias: biasResult, leaderboard: leaderboardResult, tv: tvResult,
+        simulator: simulatorResult, voice: voiceResult, chart: chartResult };
+      const unavailableSources = Object.entries(sources).filter(([, result]) => result.error).map(([name]) => name);
+      setUnavailable(unavailableSources);
 
       const desk = (watchlistResult.data ?? [])[0] as DbRow | undefined;
       if (desk) {
@@ -213,9 +208,10 @@ export default function TradingFloorPage() {
         voice: (voiceResult.data ?? []) as DbRow[],
         chart: (chartResult.data ?? []) as DbRow[]
       });
-      setMessage("AFF Virtual Trading Floor synchronized.");
+      setMessage(unavailableSources.length ? `Some data sources are unavailable: ${unavailableSources.join(", ")}. Available records are shown below.` : "AFF Virtual Trading Floor synchronized.");
     } catch (error) {
-      setMessage(getErrorMessage(error, "Run the Trading Floor migration to enable institutional floor records."));
+      setUnavailable(["sessions", "messages", "ideas", "commentary", "watchlists", "bias", "leaderboard", "tv", "simulator", "voice", "chart"]);
+      setMessage(getErrorMessage(error, "Trading Floor data is unavailable."));
     } finally {
       setLoading(false);
     }
@@ -225,10 +221,6 @@ export default function TradingFloorPage() {
     loadFloor();
   }, [loadFloor]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(nextSessionInfo()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const analytics = useMemo(() => {
     const ideas = tables.ideas ?? [];
@@ -245,6 +237,7 @@ export default function TradingFloorPage() {
       leaderboard: leaderboard.length
     };
   }, [tables]);
+  const metric = (number: number, ...sources: string[]) => loading ? "Loading" : sources.some((source) => unavailable.includes(source)) ? "Unavailable" : String(number);
 
   async function saveDesk(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -320,38 +313,16 @@ export default function TradingFloorPage() {
     setMessage("Publishing instructor desk update...");
     try {
       const supabase = createClient();
-      const [sessionResult, biasResult, commentaryResult] = await Promise.all([
-        supabase.from("trading_floor_sessions").insert({
-          title: instructorForm.title || `${instructorForm.sessionName} Instructor Desk`,
-          session_name: instructorForm.sessionName,
-          lesson_announcement: instructorForm.lessonAnnouncement,
-          session_notes: instructorForm.sessionNotes,
-          trade_setup: instructorForm.tradeSetup,
-          published_by: "Dr. Jean Rene Moricette"
-        }).select("*").single(),
-        supabase.from("daily_bias_reports").insert({
-          session_name: instructorForm.sessionName,
-          bias_title: instructorForm.title || "Daily Bias Report",
-          bias_body: instructorForm.dailyBias,
-          trade_setup: instructorForm.tradeSetup,
-          published_by: "Dr. Jean Rene Moricette"
-        }).select("*").single(),
-        supabase.from("market_commentary").insert({
-          title: instructorForm.title || "Instructor Market Commentary",
-          body: instructorForm.sessionNotes || instructorForm.dailyBias,
-          priority: "High",
-          published_by: "Dr. Jean Rene Moricette"
-        }).select("*").single()
-      ]);
-      if (sessionResult.error) throw sessionResult.error;
-      if (biasResult.error) throw biasResult.error;
-      if (commentaryResult.error) throw commentaryResult.error;
-      setTables((current) => ({
-        ...current,
-        sessions: [sessionResult.data as DbRow, ...(current.sessions ?? [])],
-        bias: [biasResult.data as DbRow, ...(current.bias ?? [])],
-        commentary: [commentaryResult.data as DbRow, ...(current.commentary ?? [])]
-      }));
+      const { error } = await supabase.rpc("aff_int_publish_floor", {
+        p_title: instructorForm.title || `${instructorForm.sessionName} Instructor Desk`,
+        p_session: instructorForm.sessionName,
+        p_lesson: instructorForm.lessonAnnouncement,
+        p_notes: instructorForm.sessionNotes,
+        p_bias: instructorForm.dailyBias,
+        p_setup: instructorForm.tradeSetup
+      });
+      if (error) throw error;
+      await loadFloor();
       setInstructorForm(initialInstructor);
       setMessage("Instructor desk update published.");
     } catch (error) {
@@ -365,7 +336,7 @@ export default function TradingFloorPage() {
     <>
       <PageHeader
         eyebrow="AFF Virtual Trading Floor"
-        title="Institutional market operations for students, instructors, AI systems, and live data."
+        title="Educational trading practice for students and instructors."
         text="Monitor market status, sessions, economic events, instructor bias, student desks, trade ideas, AI tools, TV Studio broadcasts, chat channels, and leaderboard performance in one protected command room."
       />
       <Section>
@@ -381,49 +352,44 @@ export default function TradingFloorPage() {
           </div>
 
           <section className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
-            <Metric icon={<Users size={20} />} label="Active Traders" value={String(analytics.activeTraders)} />
-            <Metric icon={<ChartCandlestick size={20} />} label="Trade Ideas" value={String(analytics.ideas)} />
-            <Metric icon={<Bot size={20} />} label="AI Interactions" value={String(analytics.aiInteractions)} />
-            <Metric icon={<Tv size={20} />} label="TV Signals" value={String(analytics.broadcasts)} />
-            <Metric icon={<BarChart3 size={20} />} label="Simulator" value={String(analytics.simulator)} />
-            <Metric icon={<Award size={20} />} label="Leaderboard" value={String(analytics.leaderboard)} />
+            <Metric icon={<Users size={20} />} label="Active Participants" value={metric(analytics.activeTraders, "ideas", "messages")} />
+            <Metric icon={<ChartCandlestick size={20} />} label="Practice Ideas" value={metric(analytics.ideas, "ideas")} />
+            <Metric icon={<Bot size={20} />} label="Coach & Chart Activity" value={metric(analytics.aiInteractions, "voice", "chart")} />
+            <Metric icon={<Tv size={20} />} label="TV Broadcasts" value={metric(analytics.broadcasts, "tv")} />
+            <Metric icon={<BarChart3 size={20} />} label="Simulator" value={metric(analytics.simulator, "simulator")} />
+            <Metric icon={<Award size={20} />} label="Leaderboard" value={metric(analytics.leaderboard, "leaderboard")} />
           </section>
 
           <section className="grid gap-6 xl:grid-cols-[1.2fr_.8fr]">
-            <Panel title="Live Market Wall" icon={<ChartCandlestick size={22} />}>
+            <Panel title="Market Watchlist" icon={<ChartCandlestick size={22} />}>
+              <p className="bg-navy-950 p-4 text-sm text-ink/70">Live prices, direction and market bias are unavailable; no verified market-data feed is connected.</p>
               <div className="grid gap-px bg-gold-500/14 md:grid-cols-2 xl:grid-cols-4">
-                {marketWall.map((market) => (
-                  <div key={market.symbol} className="bg-navy-950 p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-xl font-semibold text-white">{market.symbol}</p>
-                      <span className={`border px-2 py-1 text-xs font-semibold ${market.status === "Bullish" ? "border-emerald-300/40 text-emerald-200" : market.status === "Bearish" ? "border-red-300/40 text-red-100" : "border-gold-500/40 text-gold-300"}`}>{market.status}</span>
-                    </div>
-                    <p className="mt-3 text-sm leading-6 text-ink/64">{market.note}</p>
+                {marketWall.map((symbol) => (
+                  <div key={symbol} className="bg-navy-950 p-4">
+                    <p className="text-xl font-semibold text-white">{symbol}</p>
+                    <p className="mt-2 text-sm text-ink/64">Data unavailable</p>
                   </div>
                 ))}
               </div>
             </Panel>
 
-            <Panel title="Global Session Clock" icon={<Clock3 size={22} />}>
+            <Panel title="Session Reference (UTC)" icon={<Clock3 size={22} />}>
+              <p className="bg-navy-950 p-4 text-sm text-ink/70">Approximate educational reference only. Actual hours vary with daylight saving time, holidays and venue schedules.</p>
               <div className="grid gap-px bg-gold-500/14">
                 {clock.sessions.map((session) => (
-                  <div key={session.name} className={`flex items-center justify-between gap-3 p-4 ${clock.activeNames.has(session.name) ? "bg-gold-500 text-navy-950" : "bg-navy-950 text-ink/72"}`}>
+                  <div key={session.name} className="flex items-center justify-between gap-3 p-4 bg-navy-950 text-ink/72">
                     <span className="font-semibold">{session.name}</span>
-                    <span className="text-sm">{clock.activeNames.has(session.name) ? "Active" : `${session.start}:00-${session.end}:00 UTC`}</span>
+                    <span className="text-sm">{session.start}:00–{session.end}:00 UTC</span>
                   </div>
                 ))}
-                <div className="bg-navy-950 p-4">
-                  <p className="text-xs uppercase tracking-[.18em] text-gold-300">Next Session</p>
-                  <p className="mt-2 font-semibold text-white">{clock.next.name}</p>
-                  <p className="mt-1 text-sm text-ink/64">{clock.next.minutes} minutes to open</p>
-                </div>
               </div>
             </Panel>
           </section>
 
           <section className="grid gap-6 xl:grid-cols-3">
-            <Panel title="Economic Command Center" icon={<CalendarClock size={22} />}>
+            <Panel title="Economic Event Study Guide" icon={<CalendarClock size={22} />}>
               <div className="grid gap-px bg-gold-500/14">
+                <p className="bg-navy-950 p-4 text-sm text-ink/70">Reference categories, not a live or upcoming calendar.</p>
                 {economicEvents.map((event) => (
                   <div key={event.title} className="bg-navy-950 p-4">
                     <div className="flex items-center justify-between gap-3">
@@ -436,9 +402,9 @@ export default function TradingFloorPage() {
               </div>
             </Panel>
 
-            <Panel title="AI Trading Assistant" icon={<Bot size={22} />}>
+            <Panel title="Educational Coaching" icon={<Bot size={22} />}>
               <div className="grid gap-3 bg-navy-950 p-5">
-                {["Analyze EURUSD", "Explain CPI", "Map liquidity", "Review my setup"].map((prompt) => (
+                {["Explain EURUSD market structure", "Explain CPI", "Map liquidity", "Review my setup"].map((prompt) => (
                   <Link key={prompt} className="border border-gold-500/24 px-4 py-3 text-sm font-semibold text-gold-300 hover:border-gold-400" href={`/ai-coach?prompt=${encodeURIComponent(prompt)}`}>
                     {prompt}
                   </Link>
@@ -452,7 +418,7 @@ export default function TradingFloorPage() {
             </Panel>
 
             <Panel title="AFF TV Studio Integration" icon={<Tv size={22} />}>
-              <RecordList rows={tables.tv ?? []} empty="No TV Studio broadcasts found." primary={["title"]} secondary={["status", "show_name", "scheduled_at"]} />
+              <RecordList rows={tables.tv ?? []} empty={unavailable.includes("tv") ? "Broadcast source unavailable." : "No TV Studio broadcasts found."} primary={["title"]} secondary={["status", "show_name", "scheduled_at"]} />
             </Panel>
           </section>
 
@@ -473,7 +439,7 @@ export default function TradingFloorPage() {
               </form>
             </Panel>
 
-            <Panel title="Live Trade Idea Feed" icon={<Megaphone size={22} />}>
+            <Panel title="Educational Trade Idea Feed" icon={<Megaphone size={22} />}>
               <form className="grid gap-4 bg-navy-950 p-5" onSubmit={submitTradeIdea}>
                 <div className="grid gap-4 md:grid-cols-3">
                   <Select label="Pair" value={tradeIdea.pair} options={pairs} onChange={(value) => setTradeIdea((current) => ({ ...current, pair: value }))} />
@@ -487,7 +453,7 @@ export default function TradingFloorPage() {
                   <Send size={16} /> Publish Trade Idea
                 </button>
               </form>
-              <RecordList rows={tables.ideas ?? []} empty="No public trade ideas posted yet." primary={["pair"]} secondary={["direction", "entry", "stop_loss", "take_profit", "instructor_comment"]} />
+              <RecordList rows={tables.ideas ?? []} empty={unavailable.includes("ideas") ? "Trade idea source unavailable." : "No community practice ideas posted yet."} primary={["pair"]} secondary={["direction", "entry", "stop_loss", "take_profit", "instructor_comment"]} />
             </Panel>
           </section>
 
@@ -519,7 +485,7 @@ export default function TradingFloorPage() {
                 ))}
               </div>
               <div className="grid gap-px bg-gold-500/14">
-                {filteredMessages.length === 0 ? <p className="bg-navy-950 p-5 text-sm text-ink/68">No messages in {activeChannel} yet.</p> : null}
+                {filteredMessages.length === 0 ? <p className="bg-navy-950 p-5 text-sm text-ink/68">{unavailable.includes("messages") ? "Chat source unavailable." : `No messages in ${activeChannel} yet.`}</p> : null}
                 {filteredMessages.map((row) => (
                   <div key={value(row, ["id"])} className="bg-navy-950 p-4">
                     <p className="text-xs uppercase tracking-[.18em] text-gold-300">{value(row, ["student_name"], "AFF Student")}</p>
@@ -536,14 +502,14 @@ export default function TradingFloorPage() {
             </Panel>
 
             <Panel title="Leaderboard" icon={<Award size={22} />}>
-              <RecordList rows={tables.leaderboard ?? []} empty="No leaderboard scores yet." primary={["student_name"]} secondary={["total_score", "certification_points", "simulator_performance", "journal_completion", "community_contribution", "civic_leadership"]} />
+              <RecordList rows={tables.leaderboard ?? []} empty={unavailable.includes("leaderboard") ? "Leaderboard source unavailable." : "No leaderboard scores yet."} primary={["student_name"]} secondary={["total_score", "certification_points", "simulator_performance", "journal_completion", "community_contribution", "civic_leadership"]} />
             </Panel>
           </section>
 
           <section className="terminal-panel p-5">
             <p className="text-xs uppercase tracking-[.22em] text-gold-300">Future Ready Architecture</p>
             <p className="mt-3 leading-7 text-ink/72">
-              The Trading Floor is structured for OpenAI Realtime Voice, OpenAI Vision, live TradingView widgets, and Bloomberg-style market panels. Current production data is powered by Supabase tables, AFF AI Coach routes, Voice Coach, Chart Analyst, TV Studio, simulator activity, and protected student authentication.
+              This is an educational practice environment, not an execution platform or live trading signal service. Market-data feeds, visual analysis, and broadcast/simulator restoration require separate verification and approval.
             </p>
           </section>
 

@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
 import { getClientAdminStatus } from "@/lib/admin-client";
 import { billingPlans } from "@/lib/billing";
-import { buildPendingPaymentState, membershipStateToDbPayload, normalizeMembershipState } from "@/lib/membership-state";
+import { normalizeMembershipState } from "@/lib/membership-state";
 import { createClient } from "@/lib/supabase";
 
 type Membership = {
@@ -33,7 +33,7 @@ type BillingHistoryRow = {
   created_at: string;
 };
 
-type PlanConfig = Record<string, { configured: boolean; missingEnv: string | null }>;
+type PlanConfig = Record<string, { configured: boolean; missingEnv: string | null; priceLabel?: string | null }>;
 
 export default function BillingPage() {
   const router = useRouter();
@@ -79,58 +79,41 @@ export default function BillingPage() {
           return;
         }
 
-        const [membershipResult, historyResult, configResponse] = await Promise.all([
+        const [membershipTask, historyTask, configTask] = await Promise.allSettled([
           supabase.from("student_memberships").select("*").eq("student_id", currentUser.id).maybeSingle(),
           supabase.from("billing_history").select("*").eq("student_id", currentUser.id).order("created_at", { ascending: false }).limit(20),
-          fetch("/api/billing/checkout")
+          fetch("/api/billing/checkout").then(async response => {
+            if (!response.ok) throw new Error("Pricing configuration unavailable.");
+            return response.json();
+          })
         ]);
-
-        if (membershipResult.error) throw membershipResult.error;
-        if (historyResult.error) throw historyResult.error;
-        if (configResponse.ok) {
-          const config = await configResponse.json();
-          setPlanConfig(config.plans ?? {});
-        }
-
-        let resolvedMembership = membershipResult.data as Membership | null;
-
-        if (!resolvedMembership) {
-          const { data: application } = await supabase
-            .from("student_applications")
-            .select("membership_plan,email")
-            .or(`auth_user_id.eq.${currentUser.id},email.eq.${currentUser.email ?? ""}`)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          const selectedPlan = typeof application?.membership_plan === "string" && application.membership_plan.trim()
-            ? application.membership_plan
-            : "Free Trial";
-          const fallbackState = buildPendingPaymentState(selectedPlan);
-          const fallback = {
-            student_id: currentUser.id,
-            student_email: currentUser.email ?? application?.email ?? "",
-            ...membershipStateToDbPayload(fallbackState),
-            updated_at: new Date().toISOString()
-          };
-          const fallbackResult = await supabase.from("student_memberships").upsert(fallback, { onConflict: "student_id" }).select("*").single();
-          if (fallbackResult.error) throw fallbackResult.error;
-          resolvedMembership = fallbackResult.data as Membership;
-          setMessage("No membership record was found. A controlled membership record was created for your authenticated account.");
-        } else {
-          setMessage("Billing center ready.");
-        }
-
-        const normalizedState = normalizeMembershipState(resolvedMembership);
-        setMembership({
-          ...resolvedMembership,
-          selected_membership_plan: normalizedState.selectedPlan,
-          active_membership_plan: normalizedState.currentPlan,
-          membership_plan: normalizedState.currentPlan,
-          payment_status: normalizedState.paymentStatus,
-          membership_status: normalizedState.membershipStatus,
-          account_status: normalizedState.accountStatus
-        });
-        setHistory((historyResult.data ?? []) as BillingHistoryRow[]);
+        const warnings: string[] = [];
+        setMembership(null);
+        setHistory([]);
+        setPlanConfig({});
+        if (membershipTask.status === "fulfilled" && !membershipTask.value.error) {
+          const record = membershipTask.value.data as Membership | null;
+          if (record) {
+            const state = normalizeMembershipState(record);
+            setMembership({
+              ...record,
+              selected_membership_plan: state.selectedPlan,
+              active_membership_plan: state.currentPlan,
+              membership_plan: state.currentPlan,
+              payment_status: state.paymentStatus,
+              membership_status: state.membershipStatus,
+              account_status: state.accountStatus
+            });
+          } else warnings.push("No membership record found. Contact the Academy.");
+        } else warnings.push("Membership information could not be loaded.");
+        if (historyTask.status === "fulfilled" && !historyTask.value.error) {
+          setHistory((historyTask.value.data ?? []) as BillingHistoryRow[]);
+        } else warnings.push("Billing history could not be loaded.");
+        if (configTask.status === "fulfilled") {
+          setPlanConfig(configTask.value.plans ?? {});
+        } else warnings.push("Pricing configuration could not be loaded.");
+        setLoadError(warnings.join(" "));
+        setMessage(warnings.length ? warnings.join(" ") : "Billing center ready.");
       } catch (error) {
         const errorMessage = getErrorMessage(error, "Run the billing migration to enable memberships and billing history.");
         setLoadError(errorMessage);
@@ -201,14 +184,15 @@ export default function BillingPage() {
       />
       <Section>
         <SectionInner className="grid gap-8">
-          <p className="text-sm text-ink/72">{message}</p>
+          <div className="billing-center">
+          <p role="status" className="billing-status text-sm text-ink/72">{message}</p>
           {loadError ? (
             <button className="w-fit border border-gold-500/35 px-5 py-3 text-sm font-semibold text-gold-300" type="button" onClick={loadBilling}>
               Retry Billing Sync
             </button>
           ) : null}
 
-          <section className="grid gap-5 lg:grid-cols-[380px_1fr]">
+          <section className="billing-account-grid grid gap-5 lg:grid-cols-[380px_1fr]">
             <aside className="terminal-panel h-fit p-6">
               <div className="flex items-center gap-3">
                 <ShieldCheck className="text-gold-300" size={24} />
@@ -254,19 +238,19 @@ export default function BillingPage() {
             </section>
           </section>
 
-          <section className="grid gap-5 xl:grid-cols-5">
+          <section className="billing-plan-grid grid gap-5">
             {billingPlans.map((plan) => {
               const config = planConfig[plan.id];
               const missingEnv = config?.missingEnv;
-              const disabled = processingPlan === plan.id || Boolean(missingEnv);
+              const disabled = loading || Boolean(processingPlan) || !config?.configured || Boolean(missingEnv) || (plan.mode === "trial" && Boolean(membership));
               return (
-              <article key={plan.id} className={`terminal-panel flex flex-col p-5 ${plan.highlighted ? "shadow-gold" : ""}`}>
+              <article key={plan.id} className={`billing-plan terminal-panel flex flex-col p-5 ${plan.highlighted ? "shadow-gold" : ""}`}>
                 <div className="flex items-center justify-between gap-3">
                   <Crown className="text-gold-300" size={22} />
                   <span className="border border-gold-500/25 px-3 py-1 text-xs uppercase tracking-[.18em] text-gold-300">{plan.cadence}</span>
                 </div>
                 <h3 className="mt-5 text-2xl font-semibold text-white">{plan.name}</h3>
-                <p className="mt-2 text-xl font-semibold text-gold-300">{plan.priceLabel}</p>
+                <p className="mt-2 text-xl font-semibold text-gold-300">{plan.mode === "trial" ? "$0" : config?.priceLabel ?? "Price unavailable"}</p>
                 <p className="mt-3 min-h-20 leading-7 text-ink/70">{plan.description}</p>
                 <ul className="mt-4 grid gap-2 text-sm text-ink/72">
                   {plan.features.map((feature) => (
@@ -284,7 +268,7 @@ export default function BillingPage() {
                 >
                   <Sparkles size={16} /> {processingPlan === plan.id ? "Preparing..." : plan.mode === "trial" ? "Start Trial" : "Select Plan"}
                 </button>
-                {missingEnv ? <p className="mt-3 text-xs leading-5 text-amber-200">Administrator configuration needed: {missingEnv}</p> : null}
+                {!loading && !config?.configured ? <p className="mt-3 text-xs leading-5 text-amber-200">This plan is not available for checkout. Contact the Academy.</p> : null}
               </article>
             );})}
           </section>
@@ -297,7 +281,7 @@ export default function BillingPage() {
               </div>
             </div>
             {history.length === 0 ? (
-              <p className="p-5 text-ink/68">No billing history has been recorded yet.</p>
+              <p className="p-5 text-ink/68">{loadError ? "No billing records available to display. Review the status message above." : "No billing history has been recorded yet."}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] border-separate border-spacing-0 text-sm">
@@ -323,6 +307,7 @@ export default function BillingPage() {
               </div>
             )}
           </section>
+        </div>
         </SectionInner>
       </Section>
     </>

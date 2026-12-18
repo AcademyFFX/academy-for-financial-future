@@ -612,7 +612,12 @@ export default function StudentLessonViewerPage() {
           .select("*")
           .eq("student_id", studentId);
         if (enrollmentError) throw new Error(`Unable to verify enrollment: ${enrollmentError.message}`);
-        enrollment = ((enrollments ?? []) as DbRow[]).find((row) => enrollmentMatchesCourse(row, course)) ?? null;
+        enrollment = ((enrollments ?? []) as DbRow[]).find((row) =>
+          enrollmentMatchesCourse(row, course) &&
+          ["active", "enrolled", "in progress", "completed"].includes(
+            value(row, ["enrollment_status", "status"]).trim().toLowerCase()
+          )
+        ) ?? null;
         if (!enrollment) {
           router.replace("/student-courses");
           return;

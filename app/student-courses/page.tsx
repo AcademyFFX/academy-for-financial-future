@@ -248,7 +248,7 @@ export default function StudentCoursesPage() {
       const [enrollmentResult, courseResult, lessonResult, progressResult, certificateResult, membershipResult] = await Promise.all([
         supabase.from("enrollments").select("*").eq("student_id", studentId).order("enrolled_at", { ascending: false }),
         supabase.from("courses").select("*").order("course_name"),
-        supabase.from("lessons").select("*").order("lesson_order"),
+        supabase.from("lessons").select("id,course_id,lesson_title,title,slug,description,lesson_order,created_at,video_url,pdf_notes_url,updated_at,video_provider,video_title,video_duration_seconds,video_thumbnail_url,transcript_text,learning_objectives,chapter_markers,video_type,module_id,lesson_summary,full_content,transcript,estimated_duration,publication_status,free_preview,required_completion,canonical_quiz_group_id").order("lesson_order"),
         supabase.from("lesson_progress").select("*").eq("student_id", user.id),
         supabase.from("certificates").select("*").eq("student_id", user.id),
         supabase

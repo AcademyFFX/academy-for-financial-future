@@ -17,7 +17,7 @@ export function matchesCoachPhrase(question: string, phrase: string) {
 export function coachRelevance(question: string, text: string) {
   const terms = meaningfulWords(question);
   const candidate = meaningfulWords(text);
-  return [...terms].filter(term => candidate.has(term)).length;
+  return Array.from(terms).filter(term => candidate.has(term)).length;
 }
 
 export function rankCoachKnowledge<T extends {topic: string; keywords: string[]}>(question: string, entries: T[]): T | undefined {

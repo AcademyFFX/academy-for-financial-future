@@ -9,6 +9,7 @@ import { Section, SectionInner } from "@/components/section";
 import { createClient } from "@/lib/supabase";
 import { voiceCoachModes, type VoiceCoachMode } from "@/lib/voice-coach";
 import type { CoachRecommendation } from "@/lib/ai-coach";
+import { practiceExercises, practiceStages, practiceResponseLimit } from "@/lib/socratic-practice";
 
 type VoiceMessage = {
   id: string;
@@ -75,6 +76,10 @@ export default function VoiceCoachPage() {
   const [speechSupported, setSpeechSupported] = useState(false);
   const [status, setStatus] = useState("Loading AFF AI Voice Coach history...");
   const [lastDuration, setLastDuration] = useState(0);
+  const [practiceId, setPracticeId] = useState("");
+  const [practiceStep, setPracticeStep] = useState<0 | 1 | 2 | null>(0);
+  const exercise = practiceExercises.find(item=>item.id===practiceId);
+  const currentQuestion = exercise && practiceStep !== null ? exercise.questions[practiceStep] : null;
 
   const usage = useMemo(() => {
     const exchanges = messages.filter((message) => message.role === "student").length;
@@ -202,7 +207,10 @@ export default function VoiceCoachPage() {
   async function sendPrompt(event?: React.FormEvent<HTMLFormElement>, override?: string) {
     event?.preventDefault();
     const prompt = (override ?? transcript).trim();
-    if (recording || sending) return;
+    if (recording || sending || (exercise && (override || practiceStep === null))) return;
+    if (exercise && prompt.length > practiceResponseLimit) {
+      setStatus("Enter a guided reflection of up to 3,400 characters."); return;
+    }
     if (!prompt || prompt.length > 4000) {
       setStatus("Speak or type a question of up to 4,000 characters.");
       return;
@@ -211,7 +219,7 @@ export default function VoiceCoachPage() {
     const selectedSource = !override && microphoneUsedRef.current ? "microphone" : "typed";
     const duration = selectedSource === "microphone" ? lastDuration : 0;
     setSending(true);
-    setStatus("AFF AI Voice Coach is preparing a spoken response...");
+    setStatus(exercise ? "Saving guided reflection..." : "AFF AI Voice Coach is preparing a spoken response...");
     setTranscript("");
     setInterimTranscript("");
 
@@ -233,7 +241,8 @@ export default function VoiceCoachPage() {
           transcript: prompt,
           mode,
           durationSeconds: duration,
-          source: selectedSource
+          source: selectedSource,
+          ...(exercise && practiceStep !== null ? {practice:{exerciseId:exercise.id,step:practiceStep}} : {})
         })
       });
       const payload = await response.json();
@@ -249,8 +258,14 @@ export default function VoiceCoachPage() {
         source: "tts",
         created_at: new Date().toISOString()
       };
+      if (exercise) {
+        if (typeof payload.savedPrompt === "string") studentMessage.transcript = payload.savedPrompt;
+        if (payload.practiceNextStep === 1 || payload.practiceNextStep === 2 || payload.practiceNextStep === null) {
+          setPracticeStep(payload.practiceNextStep);
+        }
+      }
       setMessages((current) => [...current, studentMessage, assistantMessage]);
-      setStatus("Voice response generated and saved.");
+      setStatus(exercise ? "Guided reflection saved. No grade awarded." : "Voice response generated and saved.");
       speak(payload.answer);
     } catch (error) {
       setTranscript(prompt);
@@ -281,7 +296,7 @@ export default function VoiceCoachPage() {
                   <Bot className="mt-1 text-gold-300" size={26} />
                   <div>
                     <h2 className="text-2xl font-semibold text-white">Voice Conversation</h2>
-                    <p className="mt-2 text-sm leading-6 text-ink/64">{status}</p>
+                    <p className="mt-2 text-sm leading-6 text-ink/64" role="status">{status}</p>
                   </div>
                 </div>
                 <Link className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-2 text-sm font-semibold text-gold-300" href="/ai-coach">
@@ -327,20 +342,56 @@ export default function VoiceCoachPage() {
               ))}
             </div>
 
+            <section className="grid gap-4 border-t border-gold-500/20 bg-navy-950 p-5" aria-labelledby="guided-practice-title">
+              <div>
+                <h2 id="guided-practice-title" className="text-xl font-semibold text-white">Socratic guided practice</h2>
+                <p className="mt-2 text-sm leading-6 text-ink/70">Choose a scenario and explain your own reasoning in three stages. Reference feedback is prepared in advance, not automated grading. Reflections are saved with your authorized conversation history; this page does not resume an unfinished sequence after refresh.</p>
+              </div>
+              <label className="grid gap-2 text-sm font-semibold text-ink/76">
+                Learning activity
+                <select className="border border-gold-500/24 bg-navy-900 p-3 text-white" value={practiceId} disabled={recording || sending || Boolean(transcript.trim())} onChange={event=>{setPracticeId(event.target.value);setPracticeStep(0);}}>
+                  <option value="">Open coaching conversation</option>
+                  {practiceExercises.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
+                </select>
+              </label>
+              {exercise ? (
+                <div className="grid gap-3 border border-gold-500/24 bg-navy-900 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gold-300">Hypothetical learning scenario</p>
+                  <p className="leading-7 text-ink/78">{exercise.scenario}</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {practiceStages.map((stage,index)=><div key={stage} className={practiceStep===index?"border border-gold-400 bg-gold-500 p-2 text-center text-xs font-bold text-navy-950":"border border-gold-500/24 p-2 text-center text-xs text-ink/70"} aria-current={practiceStep===index?"step":undefined}>{index+1}. {stage}</div>)}
+                  </div>
+                  {currentQuestion ? (
+                    <>
+                      <p className="text-base font-semibold leading-7 text-white">{currentQuestion}</p>
+                      <button className="w-fit border border-gold-500/30 px-3 py-2 text-sm font-semibold text-gold-300 disabled:opacity-60" type="button" disabled={!speechSupported||recording||sending} onClick={()=>speak(exercise.scenario+" "+currentQuestion)}><Volume2 size={16} className="inline" /> Listen to scenario and question</button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm leading-6 text-ink/76">Review the reference discussion in your conversation and identify what you would improve. No grade or certification was assigned.</p>
+                      <button type="button" className="w-fit border border-gold-500/30 px-3 py-2 text-sm font-semibold text-gold-300" onClick={()=>setPracticeStep(0)} disabled={recording||sending}>Restart this practice</button>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </section>
+
             <form className="grid gap-4 border-t border-gold-500/20 p-5" onSubmit={(event) => sendPrompt(event)}>
               <textarea
                 className="min-h-28 border border-gold-500/24 bg-navy-950 px-4 py-3 text-white outline-none focus:border-gold-400"
-                placeholder="Record with the microphone or type your question..."
+                placeholder={exercise ? "Speak or type your reasoning for the current question..." : "Record with the microphone or type your question..."}
+                aria-label={exercise ? "Your guided reflection" : "Your coaching question"}
+                maxLength={exercise ? practiceResponseLimit : 4000}
                 value={`${transcript}${interimTranscript ? ` ${interimTranscript}` : ""}`}
                 onChange={(event) => {
                   setTranscript(event.target.value);
                   setInterimTranscript("");
                 }}
-                disabled={sending}
+                disabled={sending || recording || Boolean(exercise && practiceStep===null)}
               />
               <div className="grid gap-3 sm:grid-cols-3">
                 {!recording ? (
-                  <button className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-3 font-bold text-gold-300 disabled:opacity-60" type="button" onClick={startRecording} disabled={!micSupported || sending}>
+                  <button className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-3 font-bold text-gold-300 disabled:opacity-60" type="button" onClick={startRecording} disabled={!micSupported || sending || Boolean(exercise && practiceStep===null)}>
                     <Mic size={18} /> Record
                   </button>
                 ) : (
@@ -351,8 +402,8 @@ export default function VoiceCoachPage() {
                 <button className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-3 font-bold text-gold-300" type="button" onClick={() => window.speechSynthesis?.cancel()}>
                   <MicOff size={18} /> Mute
                 </button>
-                <button className="inline-flex items-center justify-center gap-2 bg-gold-500 px-4 py-3 font-bold text-navy-950 disabled:opacity-60" type="submit" disabled={sending}>
-                  <Send size={18} /> Send
+                <button className="inline-flex items-center justify-center gap-2 bg-gold-500 px-4 py-3 font-bold text-navy-950 disabled:opacity-60" type="submit" disabled={sending || recording || Boolean(exercise && practiceStep===null)}>
+                  <Send size={18} /> {exercise ? "Save reflection" : "Send"}
                 </button>
               </div>
             </form>
@@ -368,7 +419,7 @@ export default function VoiceCoachPage() {
               </div>
               <div className="mt-4 grid gap-2">
                 {voiceCoachModes.map((item) => (
-                  <button key={item.mode} className={`border px-4 py-3 text-left ${mode === item.mode ? "border-gold-400 bg-gold-500 text-navy-950" : "border-gold-500/24 bg-navy-950 text-ink/76"}`} type="button" onClick={() => setMode(item.mode)}>
+                  <button key={item.mode} className={`border px-4 py-3 text-left ${mode === item.mode ? "border-gold-400 bg-gold-500 text-navy-950" : "border-gold-500/24 bg-navy-950 text-ink/76"}`} type="button" disabled={sending||recording} onClick={() => setMode(item.mode)}>
                     <span className="block font-semibold">{item.label}</span>
                     <span className={`mt-1 block text-xs leading-5 ${mode === item.mode ? "text-navy-900" : "text-ink/54"}`}>{item.description}</span>
                   </button>
@@ -377,16 +428,16 @@ export default function VoiceCoachPage() {
               <p className="mt-4 text-sm leading-6 text-ink/68">{activeMode.focus}</p>
             </section>
 
-            <section className="terminal-panel p-5">
+            {!exercise ? <section className="terminal-panel p-5">
               <h2 className="text-xl font-semibold text-white">Prompt Starters</h2>
               <div className="mt-4 grid gap-2">
                 {promptStarters.map((prompt) => (
-                  <button key={prompt} className="border border-gold-500/24 bg-navy-950 px-4 py-3 text-left text-sm text-ink/76 hover:border-gold-400/60" type="button" onClick={() => sendPrompt(undefined, prompt)} disabled={sending}>
+                  <button key={prompt} className="border border-gold-500/24 bg-navy-950 px-4 py-3 text-left text-sm text-ink/76 hover:border-gold-400/60" type="button" onClick={() => sendPrompt(undefined, prompt)} disabled={sending || recording}>
                     {prompt}
                   </button>
                 ))}
               </div>
-            </section>
+            </section> : null}
 
             <section className="grid gap-px overflow-hidden border border-gold-500/20 bg-gold-500/14">
               <Metric label="Voice Exchanges" value={String(usage.exchanges)} />

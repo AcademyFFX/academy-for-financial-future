@@ -16,7 +16,7 @@ export const voiceCoachModes: Array<{
   {
     mode: "Dr. Moricette Mode",
     label: "Dr. Moricette Mode",
-    description: "Executive academy guidance with discipline, excellence, and institutional standards.",
+    description: "AFF academic philosophy and institutional standards; an educational assistant, not Dr. Moricette personally.",
     focus: "academy leadership, student discipline, certification preparation, and professional formation"
   },
   {

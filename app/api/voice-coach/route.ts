@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { courseCatalog } from "@/lib/course-catalog";
+import { completedLessonCount } from "@/lib/coach-relevance";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { answerVoiceCoachQuestion, voiceCoachModes, type VoiceCoachMode } from "@/lib/voice-coach";
@@ -16,18 +16,10 @@ type KnowledgeRow = {
 };
 
 function buildProgressContext(progressRows: ProgressRow[]) {
-  if (!progressRows.length) {
-    return "You have not completed any tracked lessons yet. Start with Forex Anatomy: The Skeleton: Market Structure.";
-  }
-
-  const completed = new Set(progressRows.map((row) => String(row.lesson_id)));
-  const forexAnatomy = courseCatalog.find((course) => course.id === "forex-anatomy");
-  const nextLesson = forexAnatomy?.lessons.find((lesson) => !completed.has(lesson.id) && !completed.has(String(lesson.dbId)));
-  const count = completed.size;
-
-  return nextLesson
-    ? `You have ${count} tracked completed lesson${count === 1 ? "" : "s"}. Your next recommended Forex Anatomy lesson is ${nextLesson.title}.`
-    : `You have ${count} tracked completed lesson${count === 1 ? "" : "s"}. Continue reviewing certification materials and leadership practice.`;
+  const count = completedLessonCount(progressRows);
+  return count === 0
+    ? "No completed lessons were found in your tracked progress. Check your enrolled courses for the next lesson."
+    : `You have ${count} tracked completed lesson${count === 1 ? "" : "s"}. Check your enrolled courses for your next lesson.`;
 }
 
 function isVoiceCoachMode(value: string): value is VoiceCoachMode {

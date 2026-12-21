@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { analyzeChartSubmission } from "../lib/chart-analyst.ts";
 import { normalizeChartReport } from "../lib/chart-report.ts";
 
+import { coachRelevance, matchesCoachPhrase, rankCoachKnowledge, relevantInstructorNotes, completedLessonCount } from "../lib/coach-relevance.ts";
+import { evaluatePracticeTrade } from "../lib/practice-trade.ts";
+
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const regular = analyzeChartSubmission({fileName:"chart.png", platform:"TradingView", studentNotes:"NFP news"});
 const review = analyzeChartSubmission({fileName:"chart.pdf", platform:"MT5", drMoricetteReviewMode:true});
@@ -40,3 +43,29 @@ assert.doesNotMatch(read("app/trading-floor/page.tsx"),/Live Market Wall|status:
 assert.match(read("app/executive-command-center/page.tsx"),/Voice Coach source unavailable/);
 assert.equal(JSON.parse(read("vercel.json")).git.deploymentEnabled["dev/aff-int-001-integrity"],false);
 console.log("AFF-INT-001: checklist, legacy normalization, access/SQL source guards, dashboard honesty and deployment guard checks passed.");
+
+const topics = [{topic:"Risk Management",keywords:["risk","stop loss"]},{topic:"Liquidity Sweep",keywords:["liquidity sweep","sweep"]},{topic:"Trading Sessions",keywords:["session","london"]}];
+assert.equal(rankCoachKnowledge("How to manage a liquidity sweep and risk?",topics)?.topic,"Liquidity Sweep");
+assert.equal(rankCoachKnowledge("A risky sessional example",topics),undefined);
+assert(matchesCoachPhrase("Non-farm payroll", "non farm"));
+assert.equal(coachRelevance("Explain risk and risk", "Risk risk risk"),1);
+assert.equal(coachRelevance("How can you explain this", "How can you explain this"),0);
+assert.deepEqual(relevantInstructorNotes("risk management",["Career Coaching: resume writing","Risk Management: plan your invalidation","Market Structure: compare highs"]),["Risk Management: plan your invalidation"]);
+assert.equal(relevantInstructorNotes("What is this?",["Career Coaching: resume writing"]).length,0);
+assert.equal(completedLessonCount([{lesson_id:1,completed_at:null},{lesson_id:2,completed_at:"2026-12-01T12:00:00Z"},{lesson_id:"2",completed_at:"2026-12-02"},{lesson_id:3,completed_at:"invalid"},{lesson_id:null,completed_at:"2026-12-01"}]),1);
+const unverified = normalizeChartReport({id:3,file_name:"legacy.png",sections:[{title:"Market Structure",finding:"Bullish",grade:"Professional",action:"Enter now"}]});
+assert.equal(unverified.sections[0].grade,"Not assessed");
+assert.doesNotMatch(unverified.sections[0].finding,/Bullish/);
+assert.doesNotMatch(unverified.sections[0].action,/Enter now/);
+assert.equal(normalizeChartReport({id:4,file_name:"check.png",analysis_status:"checklist_only",sections:[{title:"Risk",grade:"Institutional"}]}).sections[0].grade,"Not assessed");
+assert.deepEqual(evaluatePracticeTrade({direction:"Buy",entry:"1.1000",stop:"1.0980",target:"1.1040"}),{ok:true,riskDistance:.002,rewardDistance:.004,rewardRisk:2});
+assert.deepEqual(evaluatePracticeTrade({direction:"Sell",entry:"150",stop:"150.50",target:"149"}),{ok:true,riskDistance:.5,rewardDistance:1,rewardRisk:2});
+for (const [entry,stop,target] of [["","1","2"],["1e3","1","2"],["Infinity","1","2"],["0","1","2"],["1","1","2"],["1","2","3"],["1","0.5","0.8"],["-1","0.5","1.5"],["1000000","999999","1000001"],["1.000000001","0.5","2"]]) {
+  assert.equal(evaluatePracticeTrade({direction:"Buy",entry,stop,target}).ok,false);
+}
+assert.deepEqual(evaluatePracticeTrade({direction:"Buy",entry:"999999.00000002",stop:"999999.00000001",target:"999999.00000004"}),{ok:true,riskDistance:1e-8,rewardDistance:2e-8,rewardRisk:2});
+assert.equal(evaluatePracticeTrade({direction:"Sell",entry:"100",stop:"99",target:"98"}).ok,false);
+assert.match(read("app/trading-floor/page.tsx"), /<PracticeTradeLab \/>/);
+assert.doesNotMatch(read("components/practice-trade-lab.tsx"), /fetch\(|supabase|localStorage|sessionStorage/);
+assert.match(read("app/api/voice-coach/route.ts"), /completedLessonCount\(progressRows\)/);
+console.log("AFF-INT-002A: curriculum relevance, completed progress, neutral chart evidence and exact hypothetical plan arithmetic passed.");

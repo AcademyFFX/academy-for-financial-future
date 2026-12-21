@@ -1,4 +1,5 @@
 import { courseCatalog, getLessonPath } from "@/lib/course-catalog";
+import { coachRelevance, rankCoachKnowledge, relevantInstructorNotes } from "@/lib/coach-relevance";
 
 export type CoachRecommendation = {
   courseTitle: string;
@@ -94,21 +95,8 @@ const academyKnowledge: CoachKnowledge[] = [
   }
 ];
 
-function normalize(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9\s/-]/g, " ").replace(/\s+/g, " ").trim();
-}
-
 function findKnowledge(question: string) {
-  const normalized = normalize(question);
-  return academyKnowledge.find((entry) => entry.keywords.some((keyword) => normalized.includes(keyword)));
-}
-
-function recommendationScore(question: string, text: string) {
-  const words = new Set(normalize(question).split(" ").filter((word) => word.length > 2));
-  return normalize(text)
-    .split(" ")
-    .filter((word) => words.has(word))
-    .length;
+  return rankCoachKnowledge(question, academyKnowledge);
 }
 
 export function getCoachRecommendations(question: string, topic?: string) {
@@ -117,7 +105,7 @@ export function getCoachRecommendations(question: string, topic?: string) {
       course.lessons.map((lesson) => ({
         course,
         lesson,
-        score: recommendationScore(`${question} ${topic ?? ""}`, `${course.title} ${course.summary} ${lesson.title} ${lesson.overview} ${lesson.summary} ${lesson.objectives.join(" ")}`)
+        score: 4 * coachRelevance(`${question} ${topic ?? ""}`, lesson.title) + 2 * coachRelevance(`${question} ${topic ?? ""}`, lesson.objectives.join(" ")) + coachRelevance(`${question} ${topic ?? ""}`, `${lesson.overview} ${lesson.summary}`)
       }))
     )
     .filter((item) => item.score > 0)
@@ -134,8 +122,9 @@ export function getCoachRecommendations(question: string, topic?: string) {
 export function answerForexCoachQuestion(question: string, progressContext?: string, extraKnowledge: string[] = []): CoachAnswer {
   const knowledge = findKnowledge(question);
   const topic = knowledge?.topic ?? "Academy Forex Coaching";
-  const recommendations = getCoachRecommendations(question, topic);
-  const extra = extraKnowledge.length ? `\n\nInstructor note: ${extraKnowledge.slice(0, 2).join(" ")}` : "";
+  const recommendations = getCoachRecommendations(question, knowledge?.topic);
+  const matchingNotes = relevantInstructorNotes(`${question} ${knowledge?.topic ?? ""}`, extraKnowledge);
+  const extra = matchingNotes.length ? `\n\nRelated instructor notes (reference material): ${matchingNotes.join("\n")}` : "";
   const progress = progressContext ? `\n\nProgress-aware guidance: ${progressContext}` : "";
 
   if (knowledge) {

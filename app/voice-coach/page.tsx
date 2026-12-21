@@ -392,7 +392,7 @@ export default function VoiceCoachPage() {
               <Metric label="Voice Exchanges" value={String(usage.exchanges)} />
               <Metric label="Spoken Responses" value={String(usage.assistantResponses)} />
               <Metric label="Recorded Seconds" value={String(usage.seconds)} />
-              <Metric label="OpenAI Voice Ready" value="Architecture" />
+              <Metric label="Response engine" value="Rules-based" />
             </section>
 
             <section className="terminal-panel p-5">
@@ -401,7 +401,7 @@ export default function VoiceCoachPage() {
                 <h2 className="text-xl font-semibold text-white">Voice Architecture</h2>
               </div>
               <p className="mt-3 text-sm leading-7 text-ink/70">
-                The current build uses browser microphone capture, Web Speech transcription when available, and browser text-to-speech. The protected `/api/voice-coach` route is prepared to route prompts through OpenAI voice services when credentials are added.
+                The current build uses browser microphone capture, Web Speech transcription when available, and browser text-to-speech. It uses topic matching and curriculum references; a generative AI or external voice model is not connected.
               </p>
             </section>
           </aside>

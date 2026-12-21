@@ -254,7 +254,7 @@ export default function ChartAnalystPage() {
 
               <label className="grid gap-2 text-sm font-semibold text-ink/72">
                 Student chart notes
-                <textarea className="min-h-28 border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none focus:border-gold-400" value={studentNotes} onChange={(event) => setStudentNotes(event.target.value)} placeholder="Example: EUR/USD London session, possible liquidity sweep into bearish order block..." />
+                <textarea className="min-h-28 border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none focus:border-gold-400" value={studentNotes} onChange={(event) => setStudentNotes(event.target.value)} placeholder="Instrument and timeframe; observed swing points or liquidity levels; proposed invalidation; evidence supporting or contradicting your interpretation; what you want the instructor to review." />
               </label>
 
               <label className="flex items-center gap-3 border border-gold-500/20 bg-navy-950 p-4 text-sm font-semibold text-ink/78">
@@ -345,6 +345,7 @@ export default function ChartAnalystPage() {
                     <div key={section.title} className="bg-navy-950 p-4">
                       <p className="text-xs uppercase tracking-[.18em] text-gold-300">{section.title}</p>
                       <p className="mt-2 text-sm leading-6 text-ink/72">{section.finding}</p>
+                      <p className="mt-2 text-sm text-gold-300">Evidence exercise: {section.action}</p>
                       <p className="mt-2 text-sm font-semibold text-white">Not assessed</p>
                     </div>
                   ))}

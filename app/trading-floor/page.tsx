@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { PracticeTradeLab } from "@/components/practice-trade-lab";
 import { Section, SectionInner } from "@/components/section";
 import { getClientAdminStatus } from "@/lib/admin-client";
 import { createClient } from "@/lib/supabase";
@@ -456,6 +457,8 @@ export default function TradingFloorPage() {
               <RecordList rows={tables.ideas ?? []} empty={unavailable.includes("ideas") ? "Trade idea source unavailable." : "No community practice ideas posted yet."} primary={["pair"]} secondary={["direction", "entry", "stop_loss", "take_profit", "instructor_comment"]} />
             </Panel>
           </section>
+
+          <PracticeTradeLab />
 
           {isAdmin ? (
             <Panel title="Instructor Desk" icon={<Megaphone size={22} />}>

@@ -19,7 +19,7 @@ export type ChartReport = {
   created_at: string;
 };
 
-const validGrades = new Set(["Developing", "Competent", "Professional", "Institutional", "Not assessed"]);
+
 
 function text(value: unknown, fallback = "") {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -55,12 +55,11 @@ export function normalizeChartSections(value: unknown): ChartAnalystSection[] {
     const title = text(row.title);
     if (!title) return [];
 
-    const rawGrade = text(row.grade, "Developing");
-    const grade = validGrades.has(rawGrade) ? rawGrade : "Developing";
+
     return [{
       title,
       finding: text(row.finding, "No finding was recorded for this section."),
-      grade: grade as ChartAnalystSection["grade"],
+      grade: "Not assessed" as const,
       action: text(row.action, "Review this section with an AFF instructor.")
     }];
   });
@@ -90,7 +89,11 @@ export function normalizeChartReport(value: unknown, authorizedAssetUrl: string 
     overall_grade: null,
     analysis_status: row.analysis_status === "checklist_only" ? "checklist_only" : "legacy_unverified",
     risk_rating: "Not assessed",
-    sections: normalizeChartSections(row.sections),
+    sections: normalizeChartSections(row.sections).map(section => row.analysis_status === "checklist_only" ? section : {
+      ...section,
+      finding: "Historical template finding withheld: no visual evidence was verified.",
+      action: "Use the uploaded chart to record observable evidence for instructor review."
+    }),
     created_at: text(row.created_at)
   };
 }

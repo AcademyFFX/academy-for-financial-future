@@ -23,6 +23,8 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { TradingReplayLab } from "@/components/trading-replay-lab";
+import { sessionDeskWindows } from "@/lib/replay-session";
 import { PracticeTradeLab } from "@/components/practice-trade-lab";
 import { Section, SectionInner } from "@/components/section";
 import { getClientAdminStatus } from "@/lib/admin-client";
@@ -82,30 +84,6 @@ function numberValue(row: DbRow, keys: string[], fallback = 0) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function nextSessionInfo(now = new Date()) {
-  const utcHour = now.getUTCHours();
-  const sessions = [
-    { name: "Sydney Session", start: 21, end: 6 },
-    { name: "Tokyo Session", start: 0, end: 9 },
-    { name: "London Session", start: 7, end: 16 },
-    { name: "New York Session", start: 12, end: 21 }
-  ];
-
-  const active = sessions.filter((session) => session.start < session.end
-    ? utcHour >= session.start && utcHour < session.end
-    : utcHour >= session.start || utcHour < session.end);
-  const next = sessions
-    .map((session) => {
-      const start = new Date(now);
-      start.setUTCHours(session.start, 0, 0, 0);
-      if (start <= now) start.setUTCDate(start.getUTCDate() + 1);
-      return { ...session, startsAt: start, minutes: Math.max(0, Math.round((start.getTime() - now.getTime()) / 60000)) };
-    })
-    .sort((left, right) => left.minutes - right.minutes)[0];
-
-  return { sessions, activeNames: new Set(active.map((session) => session.name)), next };
-}
-
 function priorityClass(priority: string) {
   if (priority === "High") return "border-red-300/40 text-red-100";
   if (priority === "Medium") return "border-gold-500/45 text-gold-300";
@@ -127,7 +105,6 @@ export default function TradingFloorPage() {
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState<string[]>([]);
   const [message, setMessage] = useState("Loading AFF Virtual Trading Floor...");
-  const [clock] = useState(() => nextSessionInfo());
 
   function getErrorMessage(error: unknown, fallback: string) {
     if (error instanceof Error) return error.message;
@@ -374,13 +351,13 @@ export default function TradingFloorPage() {
               </div>
             </Panel>
 
-            <Panel title="Session Reference (UTC)" icon={<Clock3 size={22} />}>
-              <p className="bg-navy-950 p-4 text-sm text-ink/70">Approximate educational reference only. Actual hours vary with daylight saving time, holidays and venue schedules.</p>
+            <Panel title="Session Desk Reference" icon={<Clock3 size={22} />}>
+              <p className="bg-navy-950 p-4 text-sm text-ink/70">Illustrative local desk windows only, not verified market or venue opening hours. The replay below converts its timestamp to the relevant timezones, including daylight saving.</p>
               <div className="grid gap-px bg-gold-500/14">
-                {clock.sessions.map((session) => (
+                {sessionDeskWindows.map((session) => (
                   <div key={session.name} className="flex items-center justify-between gap-3 p-4 bg-navy-950 text-ink/72">
                     <span className="font-semibold">{session.name}</span>
-                    <span className="text-sm">{session.start}:00–{session.end}:00 UTC</span>
+                    <span className="text-sm">{session.start}:00–{session.end}:00 local</span>
                   </div>
                 ))}
               </div>
@@ -457,6 +434,8 @@ export default function TradingFloorPage() {
               <RecordList rows={tables.ideas ?? []} empty={unavailable.includes("ideas") ? "Trade idea source unavailable." : "No community practice ideas posted yet."} primary={["pair"]} secondary={["direction", "entry", "stop_loss", "take_profit", "instructor_comment"]} />
             </Panel>
           </section>
+
+          <TradingReplayLab />
 
           <PracticeTradeLab />
 

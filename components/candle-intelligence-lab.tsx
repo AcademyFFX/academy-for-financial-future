@@ -12,7 +12,7 @@ function PivotReference({point,analysis}:{point:Pivot|null;analysis:CandleAnalys
   return <span>{displayCandlePrice(point.price)} at {stamp(analysis.candles[point.index].timestamp)}; confirmed {stamp(analysis.candles[point.confirmedAt].timestamp)}.</span>;
 }
 
-function CandlePlot({analysis}:{analysis:CandleAnalysis}){
+export function CandlePlot({analysis}:{analysis:CandleAnalysis}){
   const offset=Math.max(0,analysis.candles.length-60);
   const bars=analysis.candles.slice(offset);
   const min=Math.min(...bars.map(bar=>bar.low)),max=Math.max(...bars.map(bar=>bar.high)),span=Math.max(1,max-min);

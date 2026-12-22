@@ -240,3 +240,5 @@ console.log("AFF-INT-003A: bounded student evidence, file-kind matching, server-
 await import("./aff-int-003b-tests.mjs");
 
 await import("./aff-int-003c-tests.mjs");
+
+await import("./aff-int-004a-tests.mjs");

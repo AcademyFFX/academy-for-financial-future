@@ -1,27 +1,14 @@
 import { NextResponse } from "next/server";
-import { completedLessonCount } from "@/lib/coach-relevance";
+import { loadVoiceCoachPathway } from "@/lib/voice-coach-pathways";
 import { constructPracticeExchange, parsePracticeSelection } from "@/lib/socratic-practice";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { answerVoiceCoachQuestion, voiceCoachModes, type VoiceCoachMode } from "@/lib/voice-coach";
 
-type ProgressRow = {
-  course_id?: string | number | null;
-  lesson_id?: string | number | null;
-  completed_at?: string | null;
-};
-
 type KnowledgeRow = {
   title?: string | null;
   content?: string | null;
 };
-
-function buildProgressContext(progressRows: ProgressRow[]) {
-  const count = completedLessonCount(progressRows);
-  return count === 0
-    ? "No completed lessons were found in your tracked progress. Check your enrolled courses for the next lesson."
-    : `You have ${count} tracked completed lesson${count === 1 ? "" : "s"}. Check your enrolled courses for your next lesson.`;
-}
 
 function isVoiceCoachMode(value: string): value is VoiceCoachMode {
   return voiceCoachModes.some((item) => item.mode === value);
@@ -50,18 +37,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
 
-    // Guided practice uses fixed, original educational scenarios without retrieving unrelated context.
-    const coachAnswer = practiceExchange ? { ...practiceExchange, mode: selectedMode } : await (async () => {
-    const [progressResult, knowledgeResult] = await Promise.all([
-      supabase.from("lesson_progress").select("course_id, lesson_id, completed_at").eq("student_id", user.id),
-      supabase.from("ai_coach_knowledge").select("title, content").eq("active", true).order("created_at", { ascending: false }).limit(6)
-    ]);
-
-    const progressContext = progressResult.error ? "" : buildProgressContext((progressResult.data ?? []) as ProgressRow[]);
-    const extraKnowledge = knowledgeResult.error
-      ? []
-      : ((knowledgeResult.data ?? []) as KnowledgeRow[]).map((row) => `${row.title ?? "Instructor Upload"}: ${row.content ?? ""}`).filter(Boolean);
-    return answerVoiceCoachQuestion(prompt, selectedMode, progressContext, extraKnowledge);
+    // Only use student-scoped authenticated reads. Intermediate formative steps need no curriculum lookup.
+    const coachAnswer = practiceExchange ? await (async () => {
+      if (practiceExchange.practiceNextStep !== null) return { ...practiceExchange, mode: selectedMode };
+      const query = [practiceExchange.topic,...practiceExchange.recommendations.map(item=>item.lessonTitle)].join(" ");
+      const pathway = await loadVoiceCoachPathway(supabase,user.id,query);
+      return { ...practiceExchange, mode: selectedMode, recommendations: pathway.recommendations,
+        answer: practiceExchange.answer + "\n\nLearning pathway: " + pathway.context };
+    })() : await (async () => {
+      const [pathway,knowledgeResult] = await Promise.all([
+        loadVoiceCoachPathway(supabase,user.id,prompt),
+        supabase.from("ai_coach_knowledge").select("title, content").eq("active", true).order("created_at",{ascending:false}).limit(6)
+      ]);
+      const extraKnowledge = knowledgeResult.error ? [] : ((knowledgeResult.data ?? []) as KnowledgeRow[]).map(row=>`${row.title ?? "Instructor Upload"}: ${row.content ?? ""}`).filter(Boolean);
+      return answerVoiceCoachQuestion(prompt,selectedMode,pathway.context,extraKnowledge,pathway.recommendations);
     })();
     const responseText = coachAnswer.answer;
     const savedPrompt = practiceExchange?.savedPrompt ?? prompt;

@@ -119,10 +119,10 @@ export function getCoachRecommendations(question: string, topic?: string) {
     }));
 }
 
-export function answerForexCoachQuestion(question: string, progressContext?: string, extraKnowledge: string[] = []): CoachAnswer {
+export function answerForexCoachQuestion(question: string, progressContext?: string, extraKnowledge: string[] = [], verifiedRecommendations?: CoachRecommendation[]): CoachAnswer {
   const knowledge = findKnowledge(question);
   const topic = knowledge?.topic ?? "Academy Forex Coaching";
-  const recommendations = getCoachRecommendations(question, knowledge?.topic);
+  const recommendations = verifiedRecommendations ?? getCoachRecommendations(question, knowledge?.topic);
   const matchingNotes = relevantInstructorNotes(`${question} ${knowledge?.topic ?? ""}`, extraKnowledge);
   const extra = matchingNotes.length ? `\n\nRelated instructor notes (reference material): ${matchingNotes.join("\n")}` : "";
   const progress = progressContext ? `\n\nProgress-aware guidance: ${progressContext}` : "";
@@ -138,7 +138,7 @@ export function answerForexCoachQuestion(question: string, progressContext?: str
   const fallbackLesson = recommendations[0];
   return {
     topic,
-    answer: `I can help with Forex Anatomy, Market Structure, Institutional Orders, Order Flow, Economic Data, Liquidity, Trading Sessions, Broker Interface, Risk Management, Trading Psychology, and Certification materials. Ask about one of those topics, or review ${fallbackLesson?.lessonTitle ?? "the Forex Anatomy lessons"} to connect the question to the AFF curriculum.${progress}${extra}`,
+    answer: `I can help with Forex Anatomy, Market Structure, Institutional Orders, Order Flow, Economic Data, Liquidity, Trading Sessions, Broker Interface, Risk Management, Trading Psychology, and Certification materials. Ask about one of those topics, or ${fallbackLesson ? `review ${fallbackLesson.lessonTitle} to connect the question to the AFF curriculum` : verifiedRecommendations ? "check your enrolled courses for relevant published material" : "review the Forex Anatomy lessons to connect the question to the AFF curriculum"}.${progress}${extra}`,
     recommendations
   };
 }

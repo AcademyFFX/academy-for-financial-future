@@ -67,13 +67,14 @@ function modeFallback(question: string, mode: VoiceCoachMode, progressContext?: 
   return answerForexCoachQuestion(question, progressContext);
 }
 
-export function answerVoiceCoachQuestion(question: string, mode: VoiceCoachMode, progressContext?: string, extraKnowledge: string[] = []) {
+export function answerVoiceCoachQuestion(question: string, mode: VoiceCoachMode, progressContext?: string, extraKnowledge: string[] = [], verifiedRecommendations?: CoachAnswer["recommendations"]) {
   const forexAnswer = mode === "Civic Leadership Mode" || mode === "Career Coach Mode"
     ? modeFallback(question, mode, progressContext)
-    : answerForexCoachQuestion(question, progressContext, extraKnowledge);
+    : answerForexCoachQuestion(question, progressContext, extraKnowledge, verifiedRecommendations);
 
   return {
     ...forexAnswer,
+    recommendations: verifiedRecommendations ?? forexAnswer.recommendations,
     mode,
     answer: forexAnswer.answer
   };

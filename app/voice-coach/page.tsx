@@ -52,6 +52,7 @@ declare global {
 }
 
 const promptStarters = [
+  "What should I study next?",
   "Explain market structure in one minute.",
   "Coach me through a liquidity sweep.",
   "How should I prepare for NFP?",
@@ -329,11 +330,13 @@ export default function VoiceCoachPage() {
                   <p className="mt-3 whitespace-pre-line leading-7 text-ink/78">{message.transcript}</p>
                   {message.recommendations?.length ? (
                     <div className="mt-4 grid gap-2">
-                      <p className="text-xs uppercase tracking-[.18em] text-gold-300">Recommended Lessons</p>
+                      <p className="text-xs uppercase tracking-[.18em] text-gold-300">Lesson suggestions</p>
+                      <p className="text-xs leading-5 text-ink/60">Recorded with this response; publication and access may change. New suggestions require verified active enrollment.</p>
                       {message.recommendations.map((recommendation) => (
                         <Link key={`${message.id}-${recommendation.href}`} className="border border-gold-500/16 bg-navy-900 px-3 py-2 text-sm text-ink/74 hover:border-gold-400/60" href={recommendation.href}>
                           <span className="font-semibold text-white">{recommendation.lessonTitle}</span>
                           <span className="block text-xs text-ink/54">{recommendation.courseTitle}</span>
+                          <span className="mt-1 block text-xs leading-5 text-ink/68">{recommendation.reason}</span>
                         </Link>
                       ))}
                     </div>

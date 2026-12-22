@@ -48,6 +48,24 @@ function parseSections(value: unknown): unknown[] {
   }
 }
 
+
+type StoredEvidenceEntry=NonNullable<ChartAnalystSection["evidence"]>[number];
+function normalizeStoredEvidence(value:unknown,title:string):StoredEvidenceEntry[]{
+  if(!Array.isArray(value))return [];
+  return value.slice(0,8).flatMap<StoredEvidenceEntry>(raw=>{
+    if(!raw||typeof raw!=="object")return [];
+    const row=raw as Record<string,unknown>, loc=row.location;
+    const observation=text(row.observation),interpretation=text(row.interpretation),counterEvidence=text(row.counterEvidence);
+    if(row.section!==title||[observation,interpretation,counterEvidence].some(s=>!s||s.length>400)||!loc||typeof loc!=="object")return [];
+    const location=loc as Record<string,unknown>;
+    const pointNumber=typeof row.pointNumber==="number"&&Number.isInteger(row.pointNumber)&&row.pointNumber>=1&&row.pointNumber<=8?row.pointNumber:undefined;
+    if(pointNumber===undefined)return [];
+    if(location.kind==="image"&&typeof location.x==="number"&&typeof location.y==="number"&&Number.isInteger(location.x)&&Number.isInteger(location.y)&&location.x>=0&&location.x<=10000&&location.y>=0&&location.y<=10000)return [{section:title,pointNumber,location:{kind:"image" as const,x:location.x,y:location.y},observation,interpretation,counterEvidence}];
+    if(location.kind==="pdf"&&typeof location.page==="number"&&Number.isInteger(location.page)&&location.page>=1&&location.page<=500)return [{section:title,pointNumber,location:{kind:"pdf" as const,page:location.page},observation,interpretation,counterEvidence}];
+    return [];
+  });
+}
+
 export function normalizeChartSections(value: unknown): ChartAnalystSection[] {
   return parseSections(value).flatMap((candidate) => {
     if (!candidate || typeof candidate !== "object") return [];
@@ -60,7 +78,8 @@ export function normalizeChartSections(value: unknown): ChartAnalystSection[] {
       title,
       finding: text(row.finding, "No finding was recorded for this section."),
       grade: "Not assessed" as const,
-      action: text(row.action, "Review this section with an AFF instructor.")
+      action: text(row.action, "Review this section with an AFF instructor."),
+      evidence: normalizeStoredEvidence(row.evidence,title)
     }];
   });
 }
@@ -91,6 +110,7 @@ export function normalizeChartReport(value: unknown, authorizedAssetUrl: string 
     risk_rating: "Not assessed",
     sections: normalizeChartSections(row.sections).map(section => row.analysis_status === "checklist_only" ? section : {
       ...section,
+      evidence: undefined,
       finding: "Historical template finding withheld: no visual evidence was verified.",
       action: "Use the uploaded chart to record observable evidence for instructor review."
     }),

@@ -7,7 +7,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
-import { chartAnalysisSections } from "@/lib/chart-analyst";
+import { chartAnalysisSections, chartEvidenceMime, validateChartEvidence, type ChartEvidencePacket } from "@/lib/chart-analyst";
+import { ChartEvidenceEditor, EvidenceImage, EvidenceLocationText } from "@/components/chart-evidence-editor";
+import { buildChartReportPdf } from "@/lib/chart-report-pdf";
 import { getClientAdminStatus } from "@/lib/admin-client";
 import { getChartAssetPresentation, normalizeChartReport, type ChartReport } from "@/lib/chart-report";
 import { createClient } from "@/lib/supabase";
@@ -15,59 +17,14 @@ import { createClient } from "@/lib/supabase";
 const acceptedTypes = ".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf";
 const platforms = ["TradingView", "MT4", "MT5", "PNG/JPG Chart", "PDF Chart Packet"];
 
-function escapePdfText(value: string) {
-  return value.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)").replace(/\r?\n/g, " ");
-}
-
-function buildSimplePdf(report: ChartReport) {
-  const lines = [
-    "Academy for Financial Future",
-    "AFF AI Chart Analyst Report",
-    `File: ${report.file_name}`,
-    `Platform: ${report.platform}`,
-    "Overall Grade: Not assessed",
-    `Risk Rating: ${report.risk_rating}`,
-    `Instructor review requested: ${report.dr_moricette_review_mode ? "Yes" : "No"} (not completed)`,
-    "",
-    report.analysis_status === "legacy_unverified" ? "Historical template report; chart not visually verified. Historical scores are not valid evidence." : report.summary,
-    "",
-    ...report.sections.flatMap((section) => [
-      section.title,
-      "Grade: Not assessed",
-      `Finding: ${section.finding}`,
-      `Action: ${section.action}`,
-      ""
-    ])
-  ].slice(0, 55);
-
-  const content = [
-    "BT",
-    "/F1 11 Tf",
-    "50 780 Td",
-    ...lines.flatMap((line, index) => [
-      index === 0 ? "/F1 16 Tf" : index === 1 ? "/F1 13 Tf" : "/F1 10 Tf",
-      `(${escapePdfText(line)}) Tj`,
-      "0 -15 Td"
-    ]),
-    "ET"
-  ].join("\n");
-
-  const objects = [
-    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
-    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
-    "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
-    `5 0 obj << /Length ${content.length} >> stream\n${content}\nendstream endobj`
-  ];
-  const body = objects.join("\n");
-  return `%PDF-1.4\n${body}\ntrailer << /Root 1 0 R >>\n%%EOF`;
-}
-
 export default function ChartAnalystPage() {
   const router = useRouter();
   const [studentId, setStudentId] = useState("");
   const [reports, setReports] = useState<ChartReport[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileVersion,setFileVersion]=useState(0);
+  const [editorVersion,setEditorVersion]=useState(0);
+  const [evidence,setEvidence]=useState<ChartEvidencePacket>({instrument:"",timeframe:"",entries:[]});
   const [platform, setPlatform] = useState("TradingView");
   const [studentNotes, setStudentNotes] = useState("");
   const [reviewMode, setReviewMode] = useState(false);
@@ -88,6 +45,8 @@ export default function ChartAnalystPage() {
     };
   }, [reports]);
   const activeAsset = useMemo(() => activeReport ? getChartAssetPresentation(activeReport) : null, [activeReport]);
+
+  const savedMarkers=useMemo(()=>activeReport?.sections.flatMap(section=>(section.evidence??[]).flatMap(item=>item.location.kind==="image"&&item.pointNumber!==undefined?[{x:item.location.x,y:item.location.y,label:item.pointNumber}]:[]))??[],[activeReport]);
 
   function getErrorMessage(error: unknown, fallback: string) {
     if (error instanceof Error) return error.message;
@@ -152,19 +111,23 @@ export default function ChartAnalystPage() {
       return;
     }
 
-    if (selectedFile.size > 20 * 1024 * 1024) { setStatus("Chart files must be 20 MB or smaller."); return; }
+    if (!studentId||analyzing) return;
+    if (selectedFile.size < 1 || selectedFile.size > 20 * 1024 * 1024) { setStatus("Chart files must be nonempty and 20 MB or smaller."); return; }
+    const mime=chartEvidenceMime(selectedFile.name);
+    if(!mime||(selectedFile.type&&selectedFile.type!==mime)){setStatus("Choose a PNG, JPEG or PDF with a matching file type.");return;}
+    const validated=validateChartEvidence(evidence,selectedFile.name);
+    if(!validated.ok){setStatus(validated.error);return;}
     setAnalyzing(true);
     setStatus("Uploading chart and preparing an educational review checklist...");
 
     try {
       const supabase = createClient();
-      const extension = selectedFile.name.split(".").pop() ?? "chart";
       const storagePath = `${studentId}/${Date.now()}-${selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
       const { error: uploadError } = await supabase.storage
         .from("chart-analyst-uploads")
         .upload(storagePath, selectedFile, {
           cacheControl: "3600",
-          contentType: selectedFile.type || `application/${extension}`
+          contentType: mime
         });
 
       if (uploadError) throw uploadError;
@@ -174,11 +137,12 @@ export default function ChartAnalystPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fileName: selectedFile.name,
-          fileType: selectedFile.type || extension,
+          fileType: mime,
           fileSize: selectedFile.size,
           storagePath,
           platform,
           studentNotes,
+          evidence: validated.evidence,
           drMoricetteReviewMode: reviewMode
         })
       });
@@ -193,6 +157,8 @@ export default function ChartAnalystPage() {
       setReports((current) => [report, ...current]);
       setActiveReport(report);
       setSelectedFile(null);
+      setEvidence({instrument:"",timeframe:"",entries:[]});
+      setFileVersion(version=>version+1);
       setStudentNotes("");
       setStatus(signedAssetError
         ? "Checklist saved. The private chart preview is temporarily unavailable."
@@ -205,7 +171,7 @@ export default function ChartAnalystPage() {
   }
 
   function downloadReport(report: ChartReport) {
-    const pdf = buildSimplePdf(report);
+    const pdf = buildChartReportPdf(report);
     const blob = new Blob([pdf], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -220,7 +186,7 @@ export default function ChartAnalystPage() {
       <PageHeader
         eyebrow="AFF AI Chart Analyst"
         title="Chart evidence and educational review checklist."
-        text="Upload chart evidence and receive a structured self-review checklist. Automated visual interpretation and verified grading are not enabled."
+        text="Mark evidence on a chart image or cite a PDF page, explain your reasoning and save a structured review checklist. Automated image interpretation and verified grading are not enabled."
       />
 
       <Section>
@@ -230,7 +196,7 @@ export default function ChartAnalystPage() {
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <p className="text-xs uppercase tracking-[.22em] text-gold-300">Chart Intelligence</p>
-                  <p className="mt-2 text-sm leading-6 text-ink/70">{status}</p>
+                  <p className="mt-2 text-sm leading-6 text-ink/70" role="status">{status}</p>
                 </div>
                 <Link className="inline-flex items-center justify-center gap-2 border border-gold-500/40 px-4 py-2 text-sm font-semibold text-gold-300" href="/ai-coach">
                   <Bot size={16} /> Connect AI Coach
@@ -242,27 +208,29 @@ export default function ChartAnalystPage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="grid gap-2 text-sm font-semibold text-ink/72">
                   Chart platform
-                  <select className="border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none focus:border-gold-400" value={platform} onChange={(event) => setPlatform(event.target.value)}>
+                  <select className="border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none focus:border-gold-400" value={platform} disabled={analyzing} onChange={(event) => setPlatform(event.target.value)}>
                     {platforms.map((item) => <option key={item}>{item}</option>)}
                   </select>
                 </label>
                 <label className="grid gap-2 text-sm font-semibold text-ink/72">
                   Upload chart file
-                  <input className="border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none file:mr-3 file:border-0 file:bg-gold-500 file:px-3 file:py-2 file:font-bold file:text-navy-950" type="file" accept={acceptedTypes} onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)} />
+                  <input className="border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none file:mr-3 file:border-0 file:bg-gold-500 file:px-3 file:py-2 file:font-bold file:text-navy-950" key={fileVersion} type="file" accept={acceptedTypes} disabled={analyzing} onChange={(event) => {setSelectedFile(event.target.files?.[0] ?? null);setEvidence({instrument:"",timeframe:"",entries:[]});setEditorVersion(version=>version+1);}} />
                 </label>
               </div>
 
+              {selectedFile&&selectedFile.size<=20*1024*1024&&chartEvidenceMime(selectedFile.name)?<ChartEvidenceEditor key={editorVersion} file={selectedFile} value={evidence} onChange={setEvidence} disabled={analyzing}/>:null}
+
               <label className="grid gap-2 text-sm font-semibold text-ink/72">
                 Student chart notes
-                <textarea className="min-h-28 border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none focus:border-gold-400" value={studentNotes} onChange={(event) => setStudentNotes(event.target.value)} placeholder="Instrument and timeframe; observed swing points or liquidity levels; proposed invalidation; evidence supporting or contradicting your interpretation; what you want the instructor to review." />
+                <textarea className="min-h-28 border border-gold-500/24 bg-navy-950 px-3 py-3 text-white outline-none focus:border-gold-400" value={studentNotes} maxLength={8000} disabled={analyzing} onChange={(event) => setStudentNotes(event.target.value)} placeholder="Instrument and timeframe; observed swing points or liquidity levels; proposed invalidation; evidence supporting or contradicting your interpretation; what you want the instructor to review." />
               </label>
 
               <label className="flex items-center gap-3 border border-gold-500/20 bg-navy-950 p-4 text-sm font-semibold text-ink/78">
-                <input className="h-4 w-4 accent-gold-500" type="checkbox" checked={reviewMode} onChange={(event) => setReviewMode(event.target.checked)} />
+                <input className="h-4 w-4 accent-gold-500" type="checkbox" checked={reviewMode} disabled={analyzing} onChange={(event) => setReviewMode(event.target.checked)} />
                 Request instructor review (not yet completed)
               </label>
 
-              <button className="inline-flex items-center justify-center gap-2 bg-gold-500 px-5 py-3 font-bold text-navy-950 disabled:opacity-60" type="submit" disabled={analyzing}>
+              <button className="inline-flex items-center justify-center gap-2 bg-gold-500 px-5 py-3 font-bold text-navy-950 disabled:opacity-60" type="submit" disabled={analyzing||!selectedFile||!studentId}>
                 <Send size={18} /> Save Chart & Checklist
               </button>
             </form>
@@ -329,7 +297,7 @@ export default function ChartAnalystPage() {
                     <a href={activeAsset.url} target="_blank" rel="noreferrer">
                       {/* A dynamic Supabase Storage host cannot be declared in Next image config. */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img className="max-h-[520px] w-full object-contain" src={activeAsset.url} alt={`Submitted chart: ${activeAsset.label}`} />
+                      {savedMarkers.length?<EvidenceImage src={activeAsset.url} alt={`Submitted chart: ${activeAsset.label}`} markers={savedMarkers}/>:<img className="max-h-[520px] w-full object-contain" src={activeAsset.url} alt={`Submitted chart: ${activeAsset.label}`} />}
                     </a>
                   ) : activeAsset?.kind === "document" ? (
                     <a className="inline-flex items-center gap-2 border border-gold-500/45 px-4 py-2 text-sm font-semibold text-gold-300" href={activeAsset.url} target="_blank" rel="noreferrer">
@@ -347,6 +315,13 @@ export default function ChartAnalystPage() {
                       <p className="mt-2 text-sm leading-6 text-ink/72">{section.finding}</p>
                       <p className="mt-2 text-sm text-gold-300">Evidence exercise: {section.action}</p>
                       <p className="mt-2 text-sm font-semibold text-white">Not assessed</p>
+                      {section.evidence?.map((item,index)=><div className="mt-3 grid gap-2 border border-gold-500/20 bg-navy-900 p-3" key={index}>
+                        <p className="font-semibold text-gold-300">Student evidence point {item.pointNumber??index+1} — unverified</p>
+                        <p className="text-xs text-ink/65"><EvidenceLocationText location={item.location}/></p>
+                        <p className="break-words text-sm text-ink/78"><strong>Observation:</strong> {item.observation}</p>
+                        <p className="break-words text-sm text-ink/78"><strong>Interpretation:</strong> {item.interpretation}</p>
+                        <p className="break-words text-sm text-ink/78"><strong>Counter-evidence:</strong> {item.counterEvidence}</p>
+                      </div>)}
                     </div>
                   ))}
                 </div>
@@ -359,7 +334,7 @@ export default function ChartAnalystPage() {
                 <h2 className="text-xl font-semibold text-white">Vision Architecture</h2>
               </div>
               <p className="mt-3 text-sm leading-7 text-ink/70">
-                Uploads remain private. Current reports provide educational guidance only; visual analysis and validated scoring require a separate approved implementation.
+                Uploads remain private. Numbered image markers and PDF page references are student-supplied. Evidence claims have not been independently verified, and no visual assessment, scoring or instructor approval is generated.
               </p>
             </section>
           </aside>

@@ -183,3 +183,56 @@ for(const overrides of [{students:{data:[{id:100},{id:101}],error:null}},{course
 assert.doesNotMatch(pathwaySource,/createSupabaseAdminClient|service_role|course_assets/);
 assert.match(read("app/api/voice-coach/route.ts"),/pathway\.recommendations/);
 console.log("AFF-INT-002C: enrollment and publication gates, matched completion, next-lesson ranking, authenticated query scopes, unavailable/oversized data and no confidential asset access checks passed.");
+
+
+const {validateChartEvidence,chartEvidenceMime}=await import("../lib/chart-analyst.ts");
+const {buildChartReportPdf}=await import("../lib/chart-report-pdf.ts");
+const entry={section:"Market Structure",pointNumber:99,location:{kind:"image",x:2500,y:7500},observation:"A visible swing (high).",interpretation:"Possible structural level.",counterEvidence:"A wick alone cannot confirm a break.",grade:100};
+const packet={instrument:"EUR/USD",timeframe:"15M",entries:[entry]};
+for(const empty of [null,undefined,{instrument:"",timeframe:"",entries:[]}]) assert.deepEqual(validateChartEvidence(empty,"chart.png"),{ok:true,evidence:null});
+const checked=validateChartEvidence(packet,"chart.PNG");
+assert.equal(checked.ok,true);
+assert.equal(checked.evidence.entries[0].pointNumber,1);
+assert.equal("grade" in checked.evidence.entries[0],false);
+assert.equal(chartEvidenceMime("chart.JPG"),"image/jpeg");
+assert.equal(chartEvidenceMime("chart.svg"),null);
+assert.equal(validateChartEvidence(packet,"chart.pdf").ok,false);
+assert.equal(validateChartEvidence({...packet,entries:[{...entry,location:{kind:"pdf",page:3}}]},"chart.pdf").ok,true);
+for(const bad of [
+  {...packet,instrument:""},
+  {...packet,timeframe:"2Q"},
+  {...packet,entries:[]},
+  {...packet,entries:Array(9).fill(entry)},
+  ...[{section:"Unknown"},{observation:" "},{interpretation:"x".repeat(401)},{counterEvidence:null},{location:{kind:"image",x:-1,y:200}},{location:{kind:"image",x:10001,y:200}},{location:{kind:"image",x:2.5,y:200}},{location:{kind:"image",x:"1",y:0}},{location:{kind:"pdf",page:1}}].map(overrides=>({...packet,entries:[{...entry,...overrides}]}))
+]) assert.equal(validateChartEvidence(bad,"chart.png").ok,false);
+const evidenceResult=analyzeChartSubmission({fileName:"chart.png",platform:"TradingView",evidence:checked.evidence});
+assert.equal(evidenceResult.overallGrade,null);
+assert.equal(evidenceResult.riskRating,"Not assessed");
+assert.match(evidenceResult.summary,/not independently verified/);
+assert.equal(evidenceResult.sections[0].evidence.length,1);
+assert(evidenceResult.sections.slice(1).every(s=>s.evidence.length===0));
+const evidenceReport=normalizeChartReport({id:3,file_name:"chart.png",file_type:"image/png",analysis_status:"checklist_only",summary:evidenceResult.summary,sections:evidenceResult.sections,student_notes:"Long text ".repeat(800)},"https://example.com/private-signed-url");
+assert.deepEqual(evidenceReport.sections[0].evidence,checked.evidence.entries);
+const oldEvidence=normalizeChartReport({...evidenceReport,analysis_status:"legacy_unverified"});
+assert(oldEvidence.sections.every(s=>s.evidence===undefined));
+const corruptEvidence=normalizeChartReport({...evidenceReport,sections:[{...evidenceReport.sections[0],evidence:[{...entry,location:{kind:"image",x:10001,y:0}}]}]});
+assert.equal(corruptEvidence.sections[0].evidence.length,0);
+const pdf=buildChartReportPdf(evidenceReport);
+assert(pdf.startsWith("%PDF-1.4\n"));
+assert.match(pdf,/Student point 1 \\\(unverified\\\)/);
+assert.match(pdf,/Counter-evidence: A wick alone cannot confirm a break/);
+assert.match(pdf,/Overall grade: Not assessed/);
+assert.doesNotMatch(pdf,/private-signed-url/);
+const xrefOffset=Number(pdf.match(/startxref\n(\d+)\n%%EOF/)[1]);
+assert.equal(pdf.slice(xrefOffset,xrefOffset+4),"xref");
+const xrefLines=pdf.slice(xrefOffset).split("\n");
+const objectCount=Number(xrefLines[1].split(" ")[1]);
+assert(objectCount>6);
+for(let i=1;i<objectCount;i++){
+  const offset=Number(xrefLines[i+2].slice(0,10));
+  assert(pdf.slice(offset).startsWith(i+" 0 obj\n"));
+}
+assert.match(read("app/api/chart-analyst/route.ts"),/validateChartEvidence\(evidence,safeFileName\)/);
+assert.match(read("app/api/chart-analyst/route.ts"),/evidence: validatedEvidence.evidence/);
+assert.match(read("app/chart-analyst/page.tsx"),/buildChartReportPdf\(report\)/);
+console.log("AFF-INT-003A: bounded student evidence, file-kind matching, server-assigned point numbers, ungraded reports, legacy isolation and multi-page PDF cross-reference integrity passed.");

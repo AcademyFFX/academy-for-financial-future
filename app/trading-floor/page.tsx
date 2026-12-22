@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { CapitalPreservationLab } from "@/components/capital-preservation-lab";
 import { TradingReplayLab } from "@/components/trading-replay-lab";
 import { sessionDeskWindows } from "@/lib/replay-session";
 import { PracticeTradeLab } from "@/components/practice-trade-lab";
@@ -436,6 +437,8 @@ export default function TradingFloorPage() {
           </section>
 
           <TradingReplayLab />
+
+          <CapitalPreservationLab />
 
           <PracticeTradeLab />
 

@@ -60,6 +60,16 @@ trace=mock();assert.equal((await post(submit)).status,201);
 assert(trace.some(x=>x[0]==="aff_int_evidence_submissions"&&x[1].some(y=>y[0]==="insert"&&!Object.hasOwn(y[1],"student_id"))));
 assert.equal((await post({...submit,student_id:owner})).status,400);
 assert.equal((await post(submit,{Origin:"https://other.invalid"})).status,403);
+const previousSite=process.env.NEXT_PUBLIC_SITE_URL;
+try{
+  process.env.NEXT_PUBLIC_SITE_URL="https://academy.example.invalid";
+  assert.equal((await post(submit,{Origin:"https://academy.example.invalid"})).status,201);
+  assert.equal((await post(submit,{Origin:"https://academy.example.invalid.evil.invalid"})).status,403);
+  assert.equal((await post(submit,{Origin:"https://other.invalid","X-Forwarded-Host":"other.invalid"})).status,403);
+  process.env.NEXT_PUBLIC_SITE_URL="http://untrusted.example.invalid";
+  assert.equal((await post(submit,{Origin:"http://untrusted.example.invalid"})).status,403);
+}finally{if(previousSite===undefined)delete process.env.NEXT_PUBLIC_SITE_URL;else process.env.NEXT_PUBLIC_SITE_URL=previousSite;}
+
 assert.equal((await post(submit,{"Content-Type":"text/plain"})).status,415);
 assert.equal((await post(submit,{"Content-Length":"40001"})).status,413);
 mock({admin:true,reviewError:{code:"23505"}});assert.equal((await post(review)).status,409);

@@ -4,6 +4,17 @@ import {evidencePageSize,maxEvidencePage,parseEvidencePage,validateEvidenceActio
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store, max-age=0"};
 function reply(body:unknown,status=200){return NextResponse.json(body,{status,headers});}
+// Behind Next's Node server or a reverse proxy, the request URL can use an
+// internal host. Accept the explicitly configured public origin as well, never
+// arbitrary forwarded host headers. Invalid configuration fails closed.
+function isEvidenceOriginAllowed(request:Request,origin:string){
+  if(origin===new URL(request.url).origin)return true;
+  try{
+    const configured=new URL(process.env.NEXT_PUBLIC_SITE_URL??"");
+    const supported=configured.protocol==="https:"||(configured.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(configured.hostname));
+    return supported&&!configured.username&&!configured.password&&origin===configured.origin;
+  }catch{return false;}
+}
 const submissionColumns="id,student_id,track,stage,title,observation,reasoning,reconsideration,created_at";
 const reviewColumns="evidence_id,reviewer_id,outcome,feedback,reviewed_at";
 export async function GET(request:Request){
@@ -33,7 +44,7 @@ export async function POST(request:Request){
     const {data:{user},error}=await db.auth.getUser();
     if(error||!user)return reply({error:"Authentication required."},401);
     const origin=request.headers.get("origin");
-    if(origin&&origin!==new URL(request.url).origin)return reply({error:"Invalid request origin."},403);
+    if(origin&&!isEvidenceOriginAllowed(request,origin))return reply({error:"Invalid request origin."},403);
     if(!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))return reply({error:"JSON request required."},415);
     if(Number(request.headers.get("content-length"))>40000)return reply({error:"Evidence request too large."},413);
     const raw=await request.text();

@@ -60,7 +60,7 @@ jobs:
           createdb aff_int_recovery
           docker exec -i "$SYNTHETIC_POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error --no-owner --dbname=aff_int_recovery < "$work/synthetic.dump"
           psql -X -qAt -v ON_ERROR_STOP=1 -d aff_int_recovery -f docs/aff-int-001/recovery-manifest-005c.sql > "$work/after.manifest"
-          cmp "$work/before.manifest" "$work/after.manifest"
+          diff -u "$work/before.manifest" "$work/after.manifest"
           echo 'AFF-INT-005C: source/restored synthetic row digests, RLS, policies, ACLs, sequence state and function definitions match.'
           psql -X -v ON_ERROR_STOP=1 -d aff_int_recovery -f docs/aff-int-001/recovery-checks-005c.sql
 

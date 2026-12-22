@@ -79,7 +79,9 @@ try{
   await sp.getByLabel(/What would change your conclusion/).fill('A later closed candle may change the conclusion.');
   assert(await sp.getByRole('button',{name:'Submit for formative review'}).isDisabled());
   await sp.getByRole('checkbox',{name:/I choose to share/}).check();
+  const submitted=sp.waitForResponse(r=>r.url()===app+'/api/academic-evidence'&&r.request().method()==='POST');
   await sp.getByRole('button',{name:'Submit for formative review'}).click();
+  const submissionResponse=await submitted;assert.equal(submissionResponse.status(),201,'Synthetic evidence POST: '+(await submissionResponse.text()).slice(0,300));
   await sp.getByRole('heading',{name:'Synthetic mobile evidence'}).waitFor({timeout:20000});
   assert.equal(submissions.length,1);assert.equal(submissions[0].student_id,accounts[0].id);console.log('PASS mobile student evidence submission');
   const denied=await student.request.get(app+'/api/academic-evidence?scope=review');assert.equal(denied.status(),403);
@@ -87,7 +89,9 @@ try{
   await rp.getByRole('heading',{name:'Synthetic mobile evidence'}).waitFor({timeout:20000});
   await rp.getByLabel('Formative assessment').selectOption('developing');
   await rp.getByLabel(/Specific feedback and suggested next steps/).fill('Explain which timeframe supports the observed swing.');
+  const reviewed=rp.waitForResponse(r=>r.url()===app+'/api/academic-evidence'&&r.request().method()==='POST');
   await rp.getByRole('button',{name:'Record human feedback'}).click();
+  const reviewResponse=await reviewed;assert.equal(reviewResponse.status(),201,'Synthetic review POST: '+(await reviewResponse.text()).slice(0,300));
   await rp.getByText('Instructor feedback · Developing reasoning',{exact:true}).waitFor({timeout:20000});assert.equal(reviews.length,1);assert.equal(reviews[0].reviewer_id,admin.id);console.log('PASS authorized browser formative review');
   await sp.reload();await sp.getByText('Explain which timeframe supports the observed swing.',{exact:true}).waitFor({timeout:20000});console.log('PASS owner receives review after reload');
   const other=await contextFor(1);const otherPage=await other.newPage();await otherPage.goto(app+'/academic-evidence');await otherPage.getByText('No records found on this page.').waitFor({timeout:20000});assert.equal(await otherPage.getByRole('heading',{name:'Synthetic mobile evidence'}).count(),0);console.log('PASS unrelated student cannot see submitted evidence');

@@ -236,3 +236,5 @@ assert.match(read("app/api/chart-analyst/route.ts"),/validateChartEvidence\(evid
 assert.match(read("app/api/chart-analyst/route.ts"),/evidence: validatedEvidence.evidence/);
 assert.match(read("app/chart-analyst/page.tsx"),/buildChartReportPdf\(report\)/);
 console.log("AFF-INT-003A: bounded student evidence, file-kind matching, server-assigned point numbers, ungraded reports, legacy isolation and multi-page PDF cross-reference integrity passed.");
+
+await import("./aff-int-003b-tests.mjs");

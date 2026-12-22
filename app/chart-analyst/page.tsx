@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
 import { chartAnalysisSections, chartEvidenceMime, validateChartEvidence, type ChartEvidencePacket } from "@/lib/chart-analyst";
+import { CandleIntelligenceLab } from "@/components/candle-intelligence-lab";
 import { ChartEvidenceEditor, EvidenceImage, EvidenceLocationText } from "@/components/chart-evidence-editor";
 import { buildChartReportPdf } from "@/lib/chart-report-pdf";
 import { getClientAdminStatus } from "@/lib/admin-client";
@@ -203,6 +204,8 @@ export default function ChartAnalystPage() {
                 </Link>
               </div>
             </div>
+
+            <CandleIntelligenceLab />
 
             <form className="terminal-panel grid gap-5 p-5" onSubmit={submitAnalysis}>
               <div className="grid gap-4 md:grid-cols-2">

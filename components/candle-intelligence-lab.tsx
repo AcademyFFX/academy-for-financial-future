@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {CandleAssessmentLab} from "@/components/candle-assessment-lab";
 import {analyzeCandleCsv,candleTimeframes,displayCandlePrice,maxCsvCharacters,syntheticCandleCsv,type CandleAnalysis,type CandleTimeframe,type Pivot} from "@/lib/candle-evidence";
 
 const control="border border-gold-500/25 bg-navy-950 px-3 py-2 text-white outline-none focus:border-gold-400";
@@ -48,12 +49,13 @@ export function CandleIntelligenceLab(){
   const [source,setSource]=useState<"synthetic"|"user">("user");
   const [closed,setClosed]=useState(false);
   const [analysis,setAnalysis]=useState<CandleAnalysis|null>(null);
+  const [exerciseVersion,setExerciseVersion]=useState(0);
   const [error,setError]=useState("");
   function clearResult(){setAnalysis(null);setError("");}
   function run(){
     clearResult();
     const result=analyzeCandleCsv(csv,timeframe,closed);
-    if(result.ok)setAnalysis(result.analysis);else setError(result.error);
+    if(result.ok){setAnalysis(result.analysis);setExerciseVersion(version=>version+1);}else setError(result.error);
   }
   return <section className="terminal-panel grid gap-5 p-5" aria-label="Quantitative candle intelligence laboratory">
     <div>
@@ -105,7 +107,8 @@ export function CandleIntelligenceLab(){
       <div className="grid gap-2"><h3 className="text-base font-semibold text-white">Confirmed structure transitions</h3>
         {analysis.transitions.length===0?<p className="text-sm text-ink/65">No classification change in the supplied period.</p>:<><p className="text-xs text-ink/65">Most recent {Math.min(12,analysis.transitions.length)} of {analysis.transitions.length} transitions.</p>{analysis.transitions.slice(-12).reverse().map(t=><p className="border border-gold-500/20 p-3 text-xs text-ink/80" key={t.index}>{stamp(analysis.candles[t.index].timestamp)}: {t.from} → {t.to}</p>)}</>}
       </div>
-      <p className="text-xs leading-5 text-ink/65">Strict swing rule: two candles on each side, confirmed at the close of the second right-hand candle. Equal highs or lows are not strict pivots. References are compared only after confirmation, and repeated closes beyond the same reference are not counted again. These calculations are educational only; no grade, trade recommendation or instructor review is produced. Data and results disappear on refresh or navigation.</p>
+      <p className="text-xs leading-5 text-ink/65">Strict swing rule: two candles on each side, confirmed at the close of the second right-hand candle. Equal highs or lows are not strict pivots. References are compared only after confirmation, and repeated closes beyond the same reference are not counted again. These calculations are educational only; no official grade, trade recommendation or instructor review is produced. Data and results disappear on refresh or navigation.</p>
+      <CandleAssessmentLab key={exerciseVersion} analysis={analysis} source={source}/>
     </div>:null}
   </section>;
 }

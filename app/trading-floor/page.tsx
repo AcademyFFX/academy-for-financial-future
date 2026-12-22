@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { IntelligencePathwayRibbon } from "@/components/intelligence-pathway-ribbon";
 import { CapitalPreservationLab } from "@/components/capital-preservation-lab";
 import { TradingReplayLab } from "@/components/trading-replay-lab";
 import { sessionDeskWindows } from "@/lib/replay-session";
@@ -320,6 +321,7 @@ export default function TradingFloorPage() {
       />
       <Section>
         <SectionInner className="grid gap-6">
+          <IntelligencePathwayRibbon stage="floor" />
           <div className="terminal-panel flex flex-col gap-3 p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="text-xs uppercase tracking-[.22em] text-gold-300">Trading Floor Sync</p>

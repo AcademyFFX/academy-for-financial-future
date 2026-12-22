@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { Bot, Mic, MicOff, Play, RefreshCw, Send, Sparkles, Square, User, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/page-header";
+import { IntelligencePathwayRibbon } from "@/components/intelligence-pathway-ribbon";
 import { Section, SectionInner } from "@/components/section";
 import { createClient } from "@/lib/supabase";
 import { voiceCoachModes, type VoiceCoachMode } from "@/lib/voice-coach";
 import type { CoachRecommendation } from "@/lib/ai-coach";
 import { practiceExercises, practiceStages, practiceResponseLimit } from "@/lib/socratic-practice";
+import { trackFromSearch } from "@/lib/intelligence-pathway";
 
 type VoiceMessage = {
   id: string;
@@ -124,6 +126,11 @@ export default function VoiceCoachPage() {
       setLoading(false);
     }
   }, [router]);
+
+  useEffect(() => {
+    const track=trackFromSearch(window.location.search);
+    if(track&&practiceExercises.some(item=>item.id===track.practiceId)){setPracticeId(track.practiceId);setPracticeStep(0);}
+  }, []);
 
   useEffect(() => {
     setMicSupported(typeof window !== "undefined" && Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition));
@@ -290,6 +297,7 @@ export default function VoiceCoachPage() {
 
       <Section>
         <SectionInner className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_390px]">
+          <IntelligencePathwayRibbon stage="voice" />
           <section className="terminal-panel overflow-hidden">
             <div className="border-b border-gold-500/20 p-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">

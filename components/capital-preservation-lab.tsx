@@ -50,7 +50,7 @@ export function CapitalPreservationLab(){
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     setStatus("Worksheet prepared for local download. Nothing was submitted or saved to the LMS.");
   }
-  return <section className="terminal-panel grid gap-5 p-5" aria-label="Fictional capital preservation laboratory">
+  return <section id="capital-preservation-lab" className="terminal-panel grid gap-5 p-5 scroll-mt-24" aria-label="Fictional capital preservation laboratory">
     <div>
       <h2 className="text-xl font-semibold text-white">Risk Intelligence — The Mathematics of Survival</h2>
       <p className="mt-2 text-sm leading-6 text-ink/70">Use fictional USD amounts only. The exercise separates capital, planned loss, stop distance, unit count and stress outcomes. The default $10,000 / 1% / 20-pip lesson is an illustration, not a recommendation. It does not use the synthetic replay quotes or connect to a broker, actual account or live market feed.</p>

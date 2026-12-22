@@ -57,7 +57,7 @@ export function CandleIntelligenceLab(){
     const result=analyzeCandleCsv(csv,timeframe,closed);
     if(result.ok){setAnalysis(result.analysis);setExerciseVersion(version=>version+1);}else setError(result.error);
   }
-  return <section className="terminal-panel grid gap-5 p-5" aria-label="Quantitative candle intelligence laboratory">
+  return <section id="quantitative-candle-lab" className="terminal-panel grid gap-5 p-5 scroll-mt-24" aria-label="Quantitative candle intelligence laboratory">
     <div>
       <h2 className="text-xl font-semibold text-white">Quantitative Candle Intelligence</h2>
       <p className="mt-2 text-sm leading-6 text-ink/70">Study closed 15-minute or hourly candles using exact prices. Paste an exported OHLC CSV or load the original synthetic lesson. This browser-only calculation does not interpret uploaded chart images, obtain market quotes, or save a report.</p>

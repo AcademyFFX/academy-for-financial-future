@@ -244,3 +244,5 @@ await import("./aff-int-003c-tests.mjs");
 await import("./aff-int-004a-tests.mjs");
 
 await import("./aff-int-004b-tests.mjs");
+
+await import("./aff-int-005a-tests.mjs");

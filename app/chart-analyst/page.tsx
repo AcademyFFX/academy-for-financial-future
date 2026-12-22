@@ -6,6 +6,7 @@ import { BarChart3, Bot, Download, FileImage, FileText, RefreshCw, Send, ShieldC
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { IntelligencePathwayRibbon } from "@/components/intelligence-pathway-ribbon";
 import { Section, SectionInner } from "@/components/section";
 import { chartAnalysisSections, chartEvidenceMime, validateChartEvidence, type ChartEvidencePacket } from "@/lib/chart-analyst";
 import { CandleIntelligenceLab } from "@/components/candle-intelligence-lab";
@@ -192,6 +193,7 @@ export default function ChartAnalystPage() {
 
       <Section>
         <SectionInner className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_390px]">
+          <IntelligencePathwayRibbon stage="chart" />
           <section className="grid gap-6">
             <div className="terminal-panel p-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -207,7 +209,7 @@ export default function ChartAnalystPage() {
 
             <CandleIntelligenceLab />
 
-            <form className="terminal-panel grid gap-5 p-5" onSubmit={submitAnalysis}>
+            <form id="chart-evidence-intake" className="terminal-panel grid gap-5 p-5 scroll-mt-24" onSubmit={submitAnalysis}>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="grid gap-2 text-sm font-semibold text-ink/72">
                   Chart platform

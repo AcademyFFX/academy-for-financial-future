@@ -40,7 +40,7 @@ export function TradingReplayLab(){
     window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     setStatus("Journal prepared for local download. It has not been submitted or saved to the LMS.");
   }
-  return <section className="terminal-panel grid gap-5 p-5" aria-label="Synthetic market replay laboratory">
+  return <section id="synthetic-replay-lab" className="terminal-panel grid gap-5 p-5 scroll-mt-24" aria-label="Synthetic market replay laboratory">
     <div>
       <h2 className="text-xl font-semibold text-white">New York Intraday Replay Laboratory</h2>
       <p className="mt-2 text-sm leading-6 text-ink/70">Study the 1H context and 15M evidence one closed candle at a time. All prices below are original synthetic training values, not actual market quotes. No broker, real funds, trading signal, live feed or grade.</p>

@@ -1,0 +1,13 @@
+\set ON_ERROR_STOP on
+-- Synthetic fixtures only. The manifest prints digests/counts, never row text.
+do $$ begin if current_database() not in ('aff_int_sandbox','aff_int_recovery') then raise exception 'Synthetic database required';end if;end $$;
+set timezone='UTC';
+select format('select %L || ''|'' || count(*) || ''|'' || md5(coalesce(string_agg(to_jsonb(t)::text,E''\\n'' order by to_jsonb(t)::text),'''')) from %I.%I t;',schemaname||'.'||tablename,schemaname,tablename)
+from pg_tables where schemaname in ('public','auth','storage','aff_test') order by schemaname,tablename \gexec
+select 'RLS|'||schemaname||'.'||tablename||'|'||rowsecurity from pg_tables where schemaname in ('public','auth','storage','aff_test') order by schemaname,tablename;
+select 'POLICY|'||md5(to_jsonb(p)::text) from pg_policies p where schemaname in ('public','auth','storage') order by schemaname,tablename,policyname;
+select 'RELATION|'||n.nspname||'.'||c.relname||'|'||c.relkind||'|'||c.relrowsecurity||'|'||c.relforcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','auth','storage','aff_test') and c.relkind in ('r','S','v','m') order by n.nspname,c.relname;
+select 'ACL|'||n.nspname||'.'||c.relname||'|'||a.grantee||'|'||a.privilege_type||'|'||a.is_grantable from pg_class c join pg_namespace n on n.oid=c.relnamespace cross join lateral aclexplode(coalesce(c.relacl,acldefault(case when c.relkind='S' then 's'::"char" else 'r'::"char" end,c.relowner))) a where n.nspname in ('public','auth','storage','aff_test') and c.relkind in ('r','S','v','m') order by n.nspname,c.relname,a.grantee,a.privilege_type,a.is_grantable;
+select 'COLUMNACL|'||n.nspname||'.'||c.relname||'.'||att.attname||'|'||a.grantee||'|'||a.privilege_type||'|'||a.is_grantable from pg_attribute att join pg_class c on c.oid=att.attrelid join pg_namespace n on n.oid=c.relnamespace cross join lateral aclexplode(att.attacl) a where n.nspname in ('public','auth','storage','aff_test') and att.attnum>0 and not att.attisdropped order by n.nspname,c.relname,att.attname,a.grantee,a.privilege_type;
+select format('select %L || ''|'' || last_value || ''|'' || is_called from %I.%I;', 'SEQUENCE|'||schemaname||'.'||sequencename,schemaname,sequencename) from pg_sequences where schemaname in ('public','auth','storage','aff_test') order by schemaname,sequencename \gexec
+select 'FUNCTION|'||n.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')|'||md5(pg_get_functiondef(p.oid))||'|'||p.prosecdef from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','auth','storage','aff_test') and p.prokind='f' order by n.nspname,p.proname,pg_get_function_identity_arguments(p.oid);

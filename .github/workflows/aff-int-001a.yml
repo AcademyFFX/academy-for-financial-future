@@ -47,6 +47,23 @@ jobs:
       - name: Test academic evidence ownership and instructor authorization
         run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/evidence-review-tests.sql
 
+      - name: Restore synthetic database from a native PostgreSQL archive
+        env:
+          SYNTHETIC_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          psql -X -qAt -v ON_ERROR_STOP=1 -f docs/aff-int-001/recovery-manifest-005c.sql > "$work/before.manifest"
+          docker exec "$SYNTHETIC_POSTGRES_CONTAINER" pg_dump -U postgres -d aff_int_sandbox --format=custom --no-owner > "$work/synthetic.dump"
+          createdb aff_int_recovery
+          docker exec -i "$SYNTHETIC_POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error --no-owner --dbname=aff_int_recovery < "$work/synthetic.dump"
+          psql -X -qAt -v ON_ERROR_STOP=1 -d aff_int_recovery -f docs/aff-int-001/recovery-manifest-005c.sql > "$work/after.manifest"
+          cmp "$work/before.manifest" "$work/after.manifest"
+          echo 'AFF-INT-005C: source/restored synthetic row digests, RLS, policies, ACLs, sequence state and function definitions match.'
+          psql -X -v ON_ERROR_STOP=1 -d aff_int_recovery -f docs/aff-int-001/recovery-checks-005c.sql
+
   application:
     name: Application build and regression checks
     runs-on: ubuntu-latest
@@ -66,6 +83,8 @@ jobs:
           node-version: '22'
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Integrity-focused checks
         run: node --experimental-strip-types scripts/aff-int-001-tests.mjs
       - name: Existing chart visibility checks
@@ -74,3 +93,5 @@ jobs:
         run: npm run test:role-access
       - name: Typecheck and build with loopback-only settings
         run: npm run build
+      - name: Real Chromium smoke with synthetic backend
+        run: node scripts/aff-int-005c-browser.mjs

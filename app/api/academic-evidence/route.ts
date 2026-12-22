@@ -8,7 +8,7 @@ const submissionColumns="id,student_id,track,stage,title,observation,reasoning,r
 const reviewColumns="evidence_id,reviewer_id,outcome,feedback,reviewed_at";
 export async function GET(request:Request){
   try{
-    const db=createSupabaseServerClient();
+    const db=await createSupabaseServerClient();
     const {data:{user},error}=await db.auth.getUser();
     if(error||!user)return reply({error:"Authentication required."},401);
     const query=parseEvidencePage(new URL(request.url).searchParams);
@@ -29,7 +29,7 @@ export async function GET(request:Request){
 }
 export async function POST(request:Request){
   try{
-    const db=createSupabaseServerClient();
+    const db=await createSupabaseServerClient();
     const {data:{user},error}=await db.auth.getUser();
     if(error||!user)return reply({error:"Authentication required."},401);
     const origin=request.headers.get("origin");

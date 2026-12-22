@@ -2,7 +2,7 @@ import { getAffAdminStatusFromSupabase } from "@/lib/admin-status";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 export async function getAffAdminStatus() {
-  return getAffAdminStatusFromSupabase(createSupabaseServerClient());
+  return getAffAdminStatusFromSupabase(await createSupabaseServerClient());
 }
 
 export async function getAffAdminRole() {

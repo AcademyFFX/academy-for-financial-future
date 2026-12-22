@@ -20,7 +20,7 @@ function value(row: DbRow | null | undefined, keys: string[], fallback = "") {
 export const dynamic = "force-dynamic";
 
 export default async function AdminProfilePage() {
-  const supabase = createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient();
   const {
     data: { user }
   } = await supabase.auth.getUser();

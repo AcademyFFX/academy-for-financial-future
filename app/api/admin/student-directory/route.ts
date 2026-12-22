@@ -22,7 +22,7 @@ function nullableValue(row: DbRow, keys: string[]) {
 }
 
 export async function GET() {
-  const serverSupabase = createSupabaseServerClient();
+  const serverSupabase = await createSupabaseServerClient();
   const {
     data: { user }
   } = await serverSupabase.auth.getUser();

@@ -1,7 +1,7 @@
 import type { createSupabaseServerClient } from "@/lib/supabase-server";
 import { buildLearningPathway, pathwayCourseIds, pathwayIdentity, unavailablePathway, type PathwayResult } from "@/lib/coach-relevance";
 
-type UserClient=ReturnType<typeof createSupabaseServerClient>;
+type UserClient=Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 // Read only through the already authenticated user client. No service-role reads or course assets.
 export async function loadVoiceCoachPathway(db:UserClient,userId:string,question:string):Promise<PathwayResult>{

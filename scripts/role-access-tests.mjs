@@ -6,7 +6,7 @@ function read(path) {
   return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 }
 
-const middleware = read("middleware.ts");
+const middleware = read("proxy.ts");
 const studentDashboard = read("app/student-dashboard/page.tsx");
 const studentCourses = read("app/student-courses/page.tsx");
 const studentLessonViewer = read("app/student-courses/[courseId]/lessons/[lessonId]/page.tsx");
@@ -369,7 +369,7 @@ assert.match(middleware, /const isLoginRoute = request\.nextUrl\.pathname === "\
 assert.match(middleware, /isLoginRoute && isAdmin[\s\S]*url\.pathname = "\/admin"/, "authenticated admins opening /login must redirect to /admin");
 assert.match(middleware, /const adminOnlyRoutes = \["\/admin", "\/student-directory", "\/executive-command-center"\]/, "executive command center must be admin-only");
 assert.match(adminServer, /export async function getAffAdminStatus\(\)/, "server admin helper must export getAffAdminStatus");
-assert.match(adminServer, /getAffAdminStatusFromSupabase\(createSupabaseServerClient\(\)\)/, "server admin helper must use the cookie-aware Supabase server client");
+assert.match(adminServer, /getAffAdminStatusFromSupabase\(await createSupabaseServerClient\(\)\)/, "server admin helper must use the cookie-aware Supabase server client");
 assert.match(authRole, /\["administrator", "admin"\]\.includes/, "legacy role resolver must accept administrator/admin roles");
 
 assert.match(studentDashboard, /getClientAdminStatus\(\)[\s\S]*router\.replace\("\/admin"\)/, "student dashboard must redirect admins before student data fallbacks");

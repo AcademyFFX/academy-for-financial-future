@@ -3,7 +3,8 @@ import { AdminRouteAudit } from "@/components/admin-route-audit";
 import { PageHeader } from "@/components/page-header";
 import { Section, SectionInner } from "@/components/section";
 
-export default function AdminCourseEditorPage({ params }: { params: { courseId: string } }) {
+export default async function AdminCourseEditorPage({ params }: { params: Promise<{ courseId: string }> }) {
+  const { courseId } = await params;
   return (
     <>
       <PageHeader
@@ -16,7 +17,7 @@ export default function AdminCourseEditorPage({ params }: { params: { courseId: 
           <div className="mb-6">
             <AdminRouteAudit routeName="/admin/course-management/[courseId]" />
           </div>
-          <AdminLmsManager initialCourseId={params.courseId} />
+          <AdminLmsManager initialCourseId={courseId} />
         </SectionInner>
       </Section>
     </>

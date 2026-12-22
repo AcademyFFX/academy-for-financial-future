@@ -1,7 +1,7 @@
 import type {createSupabaseServerClient} from "@/lib/supabase-server";
 import {loadVoiceCoachPathway} from "@/lib/voice-coach-pathways";
 import {emptyCounts,validLessonLink,type IntelligenceTrack,type IntelligenceSnapshot,type CountKey} from "@/lib/intelligence-pathway";
-type UserClient=ReturnType<typeof createSupabaseServerClient>;
+type UserClient=Awaited<ReturnType<typeof createSupabaseServerClient>>;
 type CheckResponse={count:number|null;error:unknown};
 async function exactCount(query:()=>PromiseLike<CheckResponse>):Promise<number|null>{
   try{

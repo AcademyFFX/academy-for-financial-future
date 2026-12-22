@@ -6,7 +6,7 @@ export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store, max-age=0"};
 export async function GET(request:Request){
   try{
-    const db=createSupabaseServerClient();
+    const db=await createSupabaseServerClient();
     const {data:{user},error}=await db.auth.getUser();
     if(error||!user)return NextResponse.json({error:"Authentication required."},{status:401,headers});
     const track=findIntelligenceTrack(new URL(request.url).searchParams.get("track"));

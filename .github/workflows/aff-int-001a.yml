@@ -37,6 +37,13 @@ jobs:
           persist-credentials: false
       - name: Create synthetic baseline
         run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/sandbox-fixture.sql
+      - name: Production-style read-only schema gate on synthetic baseline
+        run: |
+          set -euo pipefail
+          report=$(psql -X -qAt -v ON_ERROR_STOP=1 -f docs/aff-int-001/production-preflight-005e.sql)
+          printf '%s\n' "$report"
+          test "$(printf '%s\n' "$report" | grep -c '|t$')" -eq 16
+          if printf '%s\n' "$report" | grep -qv '|t$'; then exit 1; fi
       - name: Apply candidate to ephemeral database
         run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/restore-candidate.sql
       - name: Test RLS, privacy, legacy preservation and rollback
@@ -44,6 +51,14 @@ jobs:
 
       - name: Apply evidence-review candidate to ephemeral database
         run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/evidence-review-candidate.sql
+      - name: Verify the preflight rejects already-applied candidate
+        run: |
+          set -euo pipefail
+          report=$(psql -X -qAt -v ON_ERROR_STOP=1 -f docs/aff-int-001/production-preflight-005e.sql)
+          printf '%s\n' "$report"
+          printf '%s\n' "$report" | grep -Fx '06 no candidate relation name collisions|f'
+          printf '%s\n' "$report" | grep -Fx '07 no candidate RPC signature collisions|f'
+          printf '%s\n' "$report" | grep -Fx '09 no chart analysis status or constraint conflict|f'
       - name: Test academic evidence ownership and instructor authorization
         run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/evidence-review-tests.sql
 

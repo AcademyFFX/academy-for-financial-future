@@ -100,14 +100,14 @@ try{
   assert.equal(await sp.evaluate(async url=>{try{await fetch(url);return false;}catch{return true;}},oldUrl),true);
   assert(await sp.getByText(/0 \/ .* points added/).isVisible());
   console.log('PASS chart local preview and revoked object URL on file replacement; evidence reset');
-  await ribbon.getByRole('link',{name:'Virtual Trading Floor'}).click();
+  await ribbon.getByRole('link',{name:'Trading Floor',exact:true}).click();
   await sp.waitForURL('**/trading-floor?track=liquidity-sweep*');
   await sp.getByRole('heading',{name:/Risk Intelligence/}).waitFor();
   assert.match(await ribbon.getByRole('link',{name:'Submit selected evidence for human review'}).getAttribute('href'),/track=liquidity-sweep&stage=floor/);
   await ribbon.getByRole('link',{name:'Submit selected evidence for human review'}).click();
   await sp.waitForURL('**/academic-evidence?track=liquidity-sweep&stage=floor');
-  await sp.getByLabel('Topic',{exact:true}).waitFor();
-  assert.equal(await sp.getByLabel('Topic',{exact:true}).inputValue(),'liquidity-sweep');
+  await sp.getByLabel('Topic').waitFor();
+  assert.equal(await sp.getByLabel('Topic').inputValue(),'liquidity-sweep');
   assert.equal(await sp.getByLabel('Learning tool').inputValue(),'floor');
   assert.equal(submissions.length,0);
   console.log('PASS selected topic continuity across hub, voice, chart, floor and evidence; no implicit submission');

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import {evidenceHref} from "@/lib/academic-evidence";
 import {useEffect,useState} from "react";
 import {countLabels,findIntelligenceTrack,intelligenceLinks,intelligenceTracks,trackFromSearch,validLessonLink,type IntelligenceSnapshot,type IntelligenceTrackId} from "@/lib/intelligence-pathway";
 
@@ -41,6 +42,7 @@ export function IntelligencePathwayHub(){
     </fieldset>
     <p className="text-sm text-ink/72">{track.description}</p>
     <div className="grid gap-3 md:grid-cols-3">{steps.map((step,index)=><article key={step.title} className="flex flex-col gap-3 border border-gold-500/20 bg-navy-950 p-4"><p className="text-xs text-gold-300">Stage {index+1}</p><h3 className="text-lg font-semibold text-white">{step.title}</h3><p className="flex-1 text-sm text-ink/72">{step.detail}</p><Link href={step.href} className="border border-gold-500/40 px-3 py-2 text-sm font-semibold text-gold-300">{step.action}</Link></article>)}</div>
+    <Link href={evidenceHref(track.id)} className="w-fit border border-gold-500/40 px-4 py-2 text-sm font-semibold text-gold-300">Open academic evidence &amp; instructor feedback</Link>
     <p className="text-xs leading-6 text-ink/65">Only the selected topic travels between tools. Private submissions, transcripts and results are not transferred or automatically submitted.</p>
     <div className="grid gap-3 border-t border-gold-500/20 pt-5">
       <h3 className="text-lg font-semibold text-white">Published lessons in your enrolled courses</h3>

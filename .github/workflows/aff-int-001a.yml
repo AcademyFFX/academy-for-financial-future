@@ -42,6 +42,11 @@ jobs:
       - name: Test RLS, privacy, legacy preservation and rollback
         run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/sandbox-integration-tests.sql
 
+      - name: Apply evidence-review candidate to ephemeral database
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/evidence-review-candidate.sql
+      - name: Test academic evidence ownership and instructor authorization
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/aff-int-001/evidence-review-tests.sql
+
   application:
     name: Application build and regression checks
     runs-on: ubuntu-latest

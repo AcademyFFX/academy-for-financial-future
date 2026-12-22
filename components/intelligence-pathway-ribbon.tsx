@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
 import {evidenceHref} from "@/lib/academic-evidence";
-import {useEffect,useState} from "react";
-import {intelligenceLinks,trackFromSearch,type IntelligenceStage,type IntelligenceTrack} from "@/lib/intelligence-pathway";
+import {useSearchParams} from "next/navigation";
+import {intelligenceLinks,trackFromSearch,type IntelligenceStage} from "@/lib/intelligence-pathway";
 export function IntelligencePathwayRibbon({stage}:{stage:IntelligenceStage}){
-  const [track,setTrack]=useState<IntelligenceTrack|null>(null);
-  useEffect(()=>{setTrack(trackFromSearch(window.location.search));},[]);
+  const track=trackFromSearch(useSearchParams().toString());
   const links=track?intelligenceLinks(track):null;
   const stages:[IntelligenceStage,string][]=[["voice","Voice Coach"],["chart","Chart Analyst"],["floor","Trading Floor"]];
   return <nav aria-label="Academic pathway" className="terminal-panel grid gap-3 p-4 xl:col-span-full">

@@ -7,6 +7,7 @@
     "build": "NEXT_PRIVATE_BUILD_WORKER=0 next build --webpack",
     "start": "next start",
     "lint": "eslint app components lib proxy.ts",
+    "lint:intelligence": "eslint --max-warnings 0 app/ai-center/page.tsx app/voice-coach/page.tsx app/chart-analyst/page.tsx app/trading-floor/page.tsx app/academic-evidence/page.tsx components/intelligence-pathway-hub.tsx components/intelligence-pathway-ribbon.tsx components/chart-evidence-editor.tsx",
     "test:role-access": "node scripts/role-access-tests.mjs",
     "test:charts": "node scripts/chart-visibility-tests.mjs"
   },

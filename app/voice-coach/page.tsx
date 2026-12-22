@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Bot, Mic, MicOff, Play, RefreshCw, Send, Sparkles, Square, User, Volume2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PageHeader } from "@/components/page-header";
 import { IntelligencePathwayRibbon } from "@/components/intelligence-pathway-ribbon";
 import { Section, SectionInner } from "@/components/section";
@@ -62,7 +62,18 @@ const promptStarters = [
   "How do I present my certification to an employer?"
 ];
 
-export default function VoiceCoachPage() {
+// These browser capabilities are sampled after hydration. They are static for
+// the lifespan of the current document; no listeners or permissions are needed.
+const subscribeCapabilities=()=>()=>{};
+const noBrowserCapability=()=>false;
+const detectMicrophone=()=>Boolean(window.SpeechRecognition??window.webkitSpeechRecognition);
+const detectSpeech=()=>"speechSynthesis" in window;
+export default function VoiceCoachPage(){
+  const search=useSearchParams();
+  const initialPractice=trackFromSearch(search.toString())?.practiceId??"";
+  return <VoiceWorkspace key={initialPractice} initialPractice={initialPractice}/>;
+}
+function VoiceWorkspace({initialPractice}:{initialPractice:string}){
   const router = useRouter();
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const transcriptBeforeCaptureRef = useRef("");
@@ -75,11 +86,11 @@ export default function VoiceCoachPage() {
   const [recording, setRecording] = useState(false);
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [micSupported, setMicSupported] = useState(false);
-  const [speechSupported, setSpeechSupported] = useState(false);
+  const micSupported=useSyncExternalStore(subscribeCapabilities,detectMicrophone,noBrowserCapability);
+  const speechSupported=useSyncExternalStore(subscribeCapabilities,detectSpeech,noBrowserCapability);
   const [status, setStatus] = useState("Loading AFF AI Voice Coach history...");
   const [lastDuration, setLastDuration] = useState(0);
-  const [practiceId, setPracticeId] = useState("");
+  const [practiceId, setPracticeId] = useState(()=>practiceExercises.some(item=>item.id===initialPractice)?initialPractice:"");
   const [practiceStep, setPracticeStep] = useState<0 | 1 | 2 | null>(0);
   const exercise = practiceExercises.find(item=>item.id===practiceId);
   const currentQuestion = exercise && practiceStep !== null ? exercise.questions[practiceStep] : null;
@@ -97,13 +108,14 @@ export default function VoiceCoachPage() {
     return fallback;
   }
 
-  const loadHistory = useCallback(async () => {
-    setLoading(true);
+  const loadHistory = useCallback(async (signal?:AbortSignal) => {
+    if(signal?.aborted)return;
     try {
       const supabase = createClient();
       const {
         data: { user }
       } = await supabase.auth.getUser();
+      if(signal?.aborted)return;
 
       if (!user) {
         router.replace("/login");
@@ -117,27 +129,25 @@ export default function VoiceCoachPage() {
         .order("created_at", { ascending: false }).order("id", { ascending: false })
         .limit(120);
 
+      if(signal?.aborted)return;
       if (error) throw error;
       setMessages(((data ?? []) as VoiceMessage[]).slice().reverse());
       setStatus("AFF AI Voice Coach ready.");
     } catch (error) {
+      if(signal?.aborted)return;
       setStatus(getErrorMessage(error, "Run the Voice Coach migration to enable conversation history."));
     } finally {
-      setLoading(false);
+      if(!signal?.aborted)setLoading(false);
     }
   }, [router]);
 
   useEffect(() => {
-    const track=trackFromSearch(window.location.search);
-    if(track&&practiceExercises.some(item=>item.id===track.practiceId)){setPracticeId(track.practiceId);setPracticeStep(0);}
-  }, []);
-
-  useEffect(() => {
-    setMicSupported(typeof window !== "undefined" && Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition));
-    setSpeechSupported(typeof window !== "undefined" && ("speechSynthesis" in window));
-    loadHistory();
-
+    // Schedule one cancelable initial network load after mount. This also
+    // prevents the discarded StrictMode mount from starting a duplicate query.
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{void loadHistory(controller.signal);},0);
     return () => {
+      clearTimeout(timer);controller.abort();
       recognitionRef.current?.stop();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -424,7 +434,7 @@ export default function VoiceCoachPage() {
             <section className="terminal-panel p-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-xl font-semibold text-white">Coach Modes</h2>
-                <button className="text-gold-300" type="button" onClick={loadHistory} aria-label="Refresh voice coach history">
+                <button className="text-gold-300" type="button" onClick={()=>{setLoading(true);void loadHistory();}} disabled={loading} aria-label="Refresh voice coach history">
                   <RefreshCw size={18} />
                 </button>
               </div>

@@ -114,13 +114,14 @@ export default function TradingFloorPage() {
     return fallback;
   }
 
-  const loadFloor = useCallback(async () => {
-    setLoading(true);
+  const loadFloor = useCallback(async (signal?:AbortSignal) => {
+    if(signal?.aborted)return;
     try {
       const supabase = createClient();
       const {
         data: { user }
       } = await supabase.auth.getUser();
+      if(signal?.aborted)return;
 
       if (!user) {
         router.replace("/login?next=/trading-floor");
@@ -128,6 +129,7 @@ export default function TradingFloorPage() {
       }
 
       const admin = await getClientAdminStatus();
+      if(signal?.aborted)return;
       const name = typeof user.user_metadata?.name === "string" && user.user_metadata.name.trim() ? user.user_metadata.name.trim().slice(0, 80) : "AFF Student";
       setStudentId(user.id);
       setStudentEmail(user.email ?? "");
@@ -160,6 +162,7 @@ export default function TradingFloorPage() {
         supabase.from("chart_analyst_usage_events").select("*").limit(200)
       ]);
 
+      if(signal?.aborted)return;
       const sources = { sessions: sessionsResult, messages: messagesResult, ideas: ideasResult, commentary: commentaryResult,
         watchlists: watchlistResult, bias: biasResult, leaderboard: leaderboardResult, tv: tvResult,
         simulator: simulatorResult, voice: voiceResult, chart: chartResult };
@@ -190,15 +193,20 @@ export default function TradingFloorPage() {
       });
       setMessage(unavailableSources.length ? `Some data sources are unavailable: ${unavailableSources.join(", ")}. Available records are shown below.` : "AFF Virtual Trading Floor synchronized.");
     } catch (error) {
+      if(signal?.aborted)return;
       setUnavailable(["sessions", "messages", "ideas", "commentary", "watchlists", "bias", "leaderboard", "tv", "simulator", "voice", "chart"]);
       setMessage(getErrorMessage(error, "Trading Floor data is unavailable."));
     } finally {
-      setLoading(false);
+      if(!signal?.aborted)setLoading(false);
     }
   }, [router]);
 
   useEffect(() => {
-    loadFloor();
+    // Schedule one cancelable initial network load after mount, rather than
+    // reset loading synchronously or start a discarded StrictMode request.
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{void loadFloor(controller.signal);},0);
+    return ()=>{clearTimeout(timer);controller.abort();};
   }, [loadFloor]);
 
 
@@ -302,7 +310,7 @@ export default function TradingFloorPage() {
         p_setup: instructorForm.tradeSetup
       });
       if (error) throw error;
-      await loadFloor();
+      setLoading(true);await loadFloor();
       setInstructorForm(initialInstructor);
       setMessage("Instructor desk update published.");
     } catch (error) {
@@ -327,7 +335,7 @@ export default function TradingFloorPage() {
               <p className="text-xs uppercase tracking-[.22em] text-gold-300">Trading Floor Sync</p>
               <p className="mt-2 text-sm text-ink/72">{message}</p>
             </div>
-            <button className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-2 text-sm font-semibold text-gold-300" type="button" onClick={loadFloor}>
+            <button className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-2 text-sm font-semibold text-gold-300" type="button" onClick={()=>{setLoading(true);void loadFloor();}} disabled={loading}>
               <RefreshCw size={16} /> Refresh Floor
             </button>
           </div>

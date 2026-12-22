@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import {useSearchParams} from "next/navigation";
 import {useEffect,useState} from "react";
 import {PageHeader} from "@/components/page-header";
 import {Section,SectionInner} from "@/components/section";
@@ -18,8 +19,14 @@ async function saveEvidence(payload:unknown){
 function dateLabel(value:string){const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"}):"Date unavailable";}
 
 export default function AcademicEvidencePage(){
-  const [track,setTrack]=useState<IntelligenceTrackId>("market-structure");
-  const [stage,setStage]=useState<IntelligenceStage>("voice");
+  const search=useSearchParams();
+  const initialTrack=trackFromSearch(search.toString())?.id;
+  const initialStage=findEvidenceStage(search.get("stage"))?.id;
+  return <EvidenceWorkspace key={(initialTrack??"none")+":"+(initialStage??"none")} initialTrack={initialTrack} initialStage={initialStage}/>;
+}
+function EvidenceWorkspace({initialTrack,initialStage}:{initialTrack?:IntelligenceTrackId;initialStage?:IntelligenceStage}){
+  const [track,setTrack]=useState<IntelligenceTrackId>(initialTrack??"market-structure");
+  const [stage,setStage]=useState<IntelligenceStage>(initialStage??"voice");
   const [fields,setFields]=useState(initialFields);
   const [consent,setConsent]=useState(false);
   const [scope,setScope]=useState<EvidenceScope>("mine");
@@ -30,17 +37,9 @@ export default function AcademicEvidencePage(){
   const [message,setMessage]=useState("");
   const [saving,setSaving]=useState(false);
   const [canReview,setCanReview]=useState(false);
-  const [submitOpen,setSubmitOpen]=useState(false);
-  useEffect(()=>{
-    const search=new URLSearchParams(window.location.search);
-    const topic=trackFromSearch(window.location.search),chosenStage=findEvidenceStage(search.get("stage"));
-    if(topic)setTrack(topic.id);
-    if(chosenStage)setStage(chosenStage.id);
-    if(topic||chosenStage)setSubmitOpen(true);
-  },[]);
+  const [submitOpen,setSubmitOpen]=useState(Boolean(initialTrack||initialStage));
   useEffect(()=>{
     const controller=new AbortController();let active=true;
-    setSnapshot(null);setError("");
     async function load(){
       try{
         const response=await fetch("/api/academic-evidence?scope="+scope+"&page="+page,{cache:"no-store",signal:controller.signal});
@@ -99,7 +98,7 @@ export default function AcademicEvidencePage(){
         {current?<>
           {current.entries.length===0?<p className="text-sm text-ink/70">No records found on this page.</p>:null}
           {current.entries.map(entry=><EvidenceCard key={entry.id} entry={entry} allowReview={scope==="review"&&current.canReview} refresh={refresh}/>)}
-          <div className="flex items-center justify-between gap-3"><button type="button" className={buttonClass} disabled={page===0} onClick={()=>{setSnapshot(null);setPage(p=>Math.max(0,p-1));}}>Previous</button><span className="text-sm text-ink/72">Page {page+1}</span><button type="button" className={buttonClass} disabled={!current.hasMore} onClick={()=>{setSnapshot(null);setPage(p=>p+1);}}>Next</button></div>
+          <div className="flex items-center justify-between gap-3"><button type="button" className={buttonClass} disabled={page===0} onClick={()=>{setSnapshot(null);setError("");setPage(p=>Math.max(0,p-1));}}>Previous</button><span className="text-sm text-ink/72">Page {page+1}</span><button type="button" className={buttonClass} disabled={!current.hasMore} onClick={()=>{setSnapshot(null);setError("");setPage(p=>p+1);}}>Next</button></div>
         </>:<p className="text-sm text-ink/72">{error?"Records unavailable — no count or review status inferred.":"Loading…"}</p>}
       </section>
     </SectionInner></Section>

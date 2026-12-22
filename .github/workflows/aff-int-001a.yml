@@ -91,6 +91,8 @@ jobs:
         run: npm run test:charts
       - name: Existing role-access checks
         run: npm run test:role-access
+      - name: Strict intelligence interface lint
+        run: npm run lint:intelligence
       - name: Typecheck and build with loopback-only settings
         run: npm run build
       - name: Real Chromium smoke with synthetic backend

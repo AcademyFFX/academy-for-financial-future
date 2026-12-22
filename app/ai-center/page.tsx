@@ -100,23 +100,26 @@ export default function AICenterPage() {
   const [adminAttendance, setAdminAttendance] = useState<DbRow[]>([]);
   const [adminAiEvents, setAdminAiEvents] = useState<DbRow[]>([]);
 
-  const loadCenter = useCallback(async () => {
-    setLoading(true);
+  const loadCenter = useCallback(async (signal?:AbortSignal) => {
+    if(signal?.aborted)return;
     try {
       const supabase = createClient();
       const {
         data: { user }
       } = await supabase.auth.getUser();
+      if(signal?.aborted)return;
       if (!user) {
         router.replace("/login");
         return;
       }
 
       const admin = await getClientAdminStatus();
+      if(signal?.aborted)return;
       setIsAdmin(admin);
       const profile = await safeSelect(supabase, "students", (table) =>
         supabase.from(table).select("full_name, auth_user_id").eq("auth_user_id", user.id).limit(2)
       );
+      if(signal?.aborted)return;
       setStudentName(value(profile.rows.length===1?profile.rows[0]:{}, ["full_name"], user.user_metadata?.full_name ?? user.email ?? "Student"));
 
       const [
@@ -147,6 +150,7 @@ export default function AICenterPage() {
         admin ? safeSelect(supabase, "ai_center_usage_events", (table) => supabase.from(table).select("*").order("created_at", { ascending: false }).limit(500)) : Promise.resolve({rows:[] as DbRow[],available:true})
       ]);
 
+      if(signal?.aborted)return;
       const sources={recommendations:recRows,studyPlans:studyRows,coach:coachRows,chart:chartRows,voice:voiceRows,attempts:attemptRows,attendance:attendanceRows,students:studentRows,adminAttempts:adminAttemptRows,adminAttendance:adminAttendanceRows,adminAiEvents:adminEventRows};
       const missing=Object.entries(sources).filter(([,result])=>!result.available).map(([key])=>key);
       setUnavailableSources(missing);
@@ -163,16 +167,21 @@ export default function AICenterPage() {
       setAdminAiEvents(adminEventRows.rows);
       setMessage(missing.length?"Some record sources are unavailable; missing records are not counted as zero.":"Available record sources synchronized.");
     } catch {
+      if(signal?.aborted)return;
       setUnavailableSources(["recommendations","studyPlans","coach","chart","voice","attempts","attendance","students","adminAttempts","adminAttendance","adminAiEvents"]);
       setRecommendations([]);setStudyPlans([]);
       setMessage("Unable to load AI Center records.");
     } finally {
-      setLoading(false);
+      if(!signal?.aborted)setLoading(false);
     }
   }, [router]);
 
   useEffect(() => {
-    loadCenter();
+    // Schedule one cancelable initial network load after mount, rather than
+    // reset loading synchronously or start a discarded StrictMode request.
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{void loadCenter(controller.signal);},0);
+    return ()=>{clearTimeout(timer);controller.abort();};
   }, [loadCenter]);
 
   const loadedCount=(source:string,rows:DbRow[])=>loading?"Loading…":unavailableSources.includes(source)?"Unavailable":String(rows.length);
@@ -191,7 +200,7 @@ export default function AICenterPage() {
               <p className="text-sm text-ink/72">{message}</p>
               <p className="mt-2 text-xs uppercase tracking-[.18em] text-gold-300">{studentName} · Institutional AI Workspace</p>
             </div>
-            <button className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-3 text-sm font-semibold text-gold-300" type="button" onClick={loadCenter} disabled={loading}>
+            <button className="inline-flex items-center justify-center gap-2 border border-gold-500/45 px-4 py-3 text-sm font-semibold text-gold-300" type="button" onClick={()=>{setLoading(true);void loadCenter();}} disabled={loading}>
               <Sparkles size={18} /> Refresh Intelligence
             </button>
           </section>

@@ -56,13 +56,14 @@ export default function ChartAnalystPage() {
     return fallback;
   }
 
-  const loadReports = useCallback(async () => {
-    setLoading(true);
+  const loadReports = useCallback(async (signal?:AbortSignal) => {
+    if(signal?.aborted)return;
     try {
       const supabase = createClient();
       const {
         data: { user }
       } = await supabase.auth.getUser();
+      if(signal?.aborted)return;
 
       if (!user) {
         router.replace("/login");
@@ -71,6 +72,7 @@ export default function ChartAnalystPage() {
 
       setStudentId(user.id);
       const admin = await getClientAdminStatus();
+      if(signal?.aborted)return;
       setIsAdmin(admin);
       let query = supabase
         .from("chart_analyst_reports")
@@ -79,7 +81,8 @@ export default function ChartAnalystPage() {
         .limit(admin ? 200 : 50);
       if (!admin) query = query.eq("student_id", user.id);
 
-      const { data, error } = await query;
+      const { data, error } = await (signal?query.abortSignal(signal):query);
+      if(signal?.aborted)return;
 
       if (error) throw error;
       const rows = (await Promise.all((data ?? []).map(async (row) => {
@@ -89,21 +92,27 @@ export default function ChartAnalystPage() {
           : { data: null };
         return normalizeChartReport(row, signedAsset?.signedUrl ?? null);
       }))).filter((report): report is ChartReport => report !== null);
+      if(signal?.aborted)return;
       setReports(rows);
       setActiveReport(rows[0] ?? null);
       setLoadError("");
       setStatus(admin ? "AFF AI Chart Analyst ready in administrator view." : "AFF AI Chart Analyst ready.");
     } catch (error) {
+      if(signal?.aborted)return;
       const message = getErrorMessage(error, "Run the Chart Analyst migration to enable report history.");
       setLoadError(message);
       setStatus(message);
     } finally {
-      setLoading(false);
+      if(!signal?.aborted)setLoading(false);
     }
   }, [router]);
 
   useEffect(() => {
-    loadReports();
+    // Schedule one cancelable initial network load after mount, rather than
+    // reset loading synchronously or start a discarded StrictMode request.
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{void loadReports(controller.signal);},0);
+    return ()=>{clearTimeout(timer);controller.abort();};
   }, [loadReports]);
 
   async function submitAnalysis(event: React.FormEvent<HTMLFormElement>) {
@@ -269,7 +278,7 @@ export default function ChartAnalystPage() {
             <section className="terminal-panel p-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-xl font-semibold text-white">Report History</h2>
-                <button className="text-gold-300" type="button" onClick={loadReports} aria-label="Refresh chart reports">
+                <button className="text-gold-300" type="button" onClick={()=>{setLoading(true);void loadReports();}} disabled={loading} aria-label="Refresh chart reports">
                   <RefreshCw size={18} />
                 </button>
               </div>
